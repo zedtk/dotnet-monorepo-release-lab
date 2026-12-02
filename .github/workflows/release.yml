@@ -43,6 +43,12 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore DotnetMonorepoReleaseLab.sln
 
+      # nx release creates annotated tags (release.git.tagMessage), and git tag -a needs an identity.
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Create release and tags
         run: |
           if [ "${{ inputs.dry-run }}" = "true" ]; then

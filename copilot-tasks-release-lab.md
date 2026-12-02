@@ -168,13 +168,11 @@ This was checked on 2026-12-01: the repo returned `{"enabled":false,"enforced_by
 
 **Done when:** the repo-level status reads off, and you have reported the org policy (or why it could not be read).
 
-### 12. Final report, and the NuGet API key (I set it)
+### 12. Final report
 
-Do not create the secret. In your final reply, give me the exact command to run myself:
-`gh secret set NUGET_API_KEY --repo zedtk/dotnet-monorepo-release-lab`
-(the value is an API key from my int.nugettest.org account with the **Push new packages and package versions** scope, limited to the glob `ZeDTK.ReleaseLab.*`; neither package exists on the test feed yet, so the first push creates them).
+No NuGet API key is needed, so do not create a `NUGET_API_KEY` secret. The lab publishes with Trusted Publishing: I created the policy on int.nugettest.org (owner `zedtk`, repository `zedtk/dotnet-monorepo-release-lab`, workflow `release.yml`, scope **Push new packages and package versions**, glob `ZeDTK.ReleaseLab.*`). The workflow change that uses it is step A7 of `release-lab-demo-plan.md`.
 
-Then reply with a table: task, status (done / blocked / skipped), and the evidence (command and the relevant line of its output). Add:
+Reply with a table: task, status (done / blocked / skipped), and the evidence (command and the relevant line of its output). Add:
 
 -   the Nx project names (task 6)
 -   the `<dependencies>` block (task 7)

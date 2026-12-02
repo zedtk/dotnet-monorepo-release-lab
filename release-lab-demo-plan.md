@@ -75,15 +75,43 @@ Each project must be packed with the version of **its own latest tag**, whether 
 -   [ ] Replace "pack every project under `packages/`" with "pack the projects tagged on `HEAD`". List them with `git tag --points-at HEAD`, then map each `Project@vX.Y.Z` to its `.csproj`. Dependents bumped by the cascade are tagged too, so they are included.
 -   [ ] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently.
 
-### A7. Prepare the test feed
+### A7. Publish with Trusted Publishing, without a stored API key
 
--   [ ] Create an account on int.nugettest.org (it is separate from nuget.org).
--   [ ] Create an API key with the **Push new packages and package versions** scope (neither package exists on the feed yet, so the first push creates them), limited to the glob `ZeDTK.ReleaseLab.*`.
--   [ ] Store it in the repo yourself: `gh secret set NUGET_API_KEY --repo zedtk/dotnet-monorepo-release-lab`.
+The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is valid for one hour ([Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)). No long-lived key exists anywhere.
+
+-   [x] Trusted Publishing policy `dotnet-monorepo-release-lab` created on int.nugettest.org, status **Active**:
+    -   Package owner: `zedtk`, the same owner name as the ZeDTK packages on nuget.org.
+    -   Publisher: GitHub Actions. Repository owner `zedtk` (GitHub ID 84019510), repository `dotnet-monorepo-release-lab` (GitHub ID 1479439175), workflow `release.yml`, no environment.
+    -   Scope: **Push new packages and package versions** (neither package exists on the feed yet, so the first push creates them), glob `ZeDTK.ReleaseLab.*`.
+    -   The policy is bound to the GitHub IDs, so a repository deleted and recreated under the same name would not match.
+-   [ ] In `release.yml`:
+
+    -   Add `id-token: write` to the `release` job's `permissions`.
+    -   Right before the push step, add the login step:
+
+        ```yaml
+        - name: NuGet login (OIDC to temporary API key)
+          if: ${{ inputs.dry-run == false }}
+          id: nuget-login
+          uses: NuGet/login@v1
+          with:
+            user: GuyLescalier
+            token-service-url: https://int.nugettest.org/api/v2/token
+            audience: https://int.nugettest.org
+        ```
+
+    -   In the push step (the one A6 changes), use `--api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}` instead of `secrets.NUGET_API_KEY`.
+
+-   [ ] Do not create a `NUGET_API_KEY` secret: `gh secret list --repo zedtk/dotnet-monorepo-release-lab` stays empty.
+-   Keep the login step right before the push: the temporary key lasts one hour, and each OIDC token gets a single key.
+-   **To verify** on the first real run (B1):
+    -   The OIDC audience the test gallery expects. `https://int.nugettest.org` is a guess: the gallery checks the token against its own configuration, which is not published. A wrong value fails at the login step, before any push.
+    -   That `user` is the profile name of the person who created the policy (`GuyLescalier`), although the policy is owned by `zedtk`.
+-   For the real repo: create the same policy on nuget.org, and drop `token-service-url` and `audience` (their defaults point at nuget.org).
 
 ### A8. Create the baseline tags
 
--   [ ] On the `main` HEAD that contains A1 to A6:
+-   [ ] On the `main` HEAD that contains A1 to A7:
 
     ```bash
     git tag -a Project1@v1.0.0 -m "Baseline 1.0.0" && git tag -a Project2@v1.0.0 -m "Baseline 1.0.0"
@@ -121,6 +149,7 @@ Nx attributes a commit to a package from the files it changes. The scope in the 
     -   exactly one new tag, `Project2@v1.1.0`
     -   one new GitHub release
     -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
+    -   the NuGet login step succeeded: record the audience and `user` that worked (A7's **to verify** points)
 -   [ ] Check that the `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0.
 
 ### B2. Dependency cascade (behavior 4)
@@ -164,6 +193,7 @@ Make all the commits below in Project1 and run a dry run after each one. Nx keep
 ### B5. Safe experiments (behavior 5)
 
 -   [ ] **Test feed hard-coded:** `git grep -n "nuget" -- .github/workflows/` shows only `https://apiint.nugettest.org/v3/index.json` as the push source.
+-   [ ] **No stored key:** `gh secret list --repo zedtk/dotnet-monorepo-release-lab` is empty; the pushes used the temporary key from the NuGet login step, which only the `release.yml` workflow of this repository can get.
 -   [ ] **Dry run creates nothing:** compare `git ls-remote --tags origin` and `gh release list` before and after a dry run.
 -   [ ] **Test feed only:** search nuget.org for `ZeDTK.ReleaseLab`. Expected: nothing.
 -   [ ] **Undo and replay:**

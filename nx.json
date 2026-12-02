@@ -60,7 +60,8 @@
     ],
     "projectsRelationship": "independent",
     "version": {
-      "conventionalCommits": true
+      "conventionalCommits": true,
+      "versionActions": "./tools/nx-release/dotnet-version-actions.js"
     },
     "changelog": {
       "projectChangelogs": {

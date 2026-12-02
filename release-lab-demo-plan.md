@@ -143,7 +143,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
 For each experiment:
 
 1. Commit the change.
-2. Run `npm run release:dry-run` locally, or the workflow in dry-run mode.
+2. Run `npm run release:dry-run` locally, or the workflow in dry-run mode. Run `git fetch --tags origin` first: the workflow creates the tags on the remote, and a local dry run without them computes from the previous release (seen in B3).
 3. Run the workflow for real: `gh workflow run release.yml -f dry-run=false`.
 4. Record the evidence in the log at the end of this file.
 
@@ -156,6 +156,8 @@ echo "// lab" >> packages/projectN/src/Lab.cs && git add packages/projectN/src/L
 Nx attributes a commit to a package from the files it changes, using the same logic as `nx affected`: a change in Project1 also counts for Project2, which depends on it.
 
 **The commit scope matters.** A commit counts fully for a project only if it has **no scope**, or a scope **exactly equal** to the Nx project name, case included (`Project1`, `Project2`). Any other scope, including `project1` in lower case, makes it an indirect commit for every project, capped at a patch (`getCommitsRelevantToProjects` in `nx/src/command-line/release/utils/shared.js`). Checked locally: `feat(project2):` gave Project2 1.0.1, while `feat:` and `feat(Project2):` gave 1.1.0. Write the experiment commits without a scope, or with the exact project name.
+
+**Consequence for dependents (found in B3):** an unscoped commit in Project1 counts fully for Project2 too, because Project2 is affected through its dependency. Project2 then gets the **same bump type** as Project1, not a patch: an unscoped `feat!:` in Project1 gave Project1 2.0.0 **and** Project2 2.0.0. With the scope `(Project1)`, the commit is indirect for Project2, which only gets the patch of the cascade (`feat(Project1)!:` gave Project1 2.0.0 and Project2 1.1.2). To keep the cascade at a patch, scope commits that change a single project with its exact name. The tradeoff: Project2 1.1.2 is a patch that requires Project1 >= 2.0.0, so a consumer that also references Project1 1.x directly is moved to a new major version by a Project2 patch. The unscoped behavior is the more conservative one for dependents.
 
 ### B1. Independent versions (behavior 1)
 
@@ -187,18 +189,20 @@ Nx attributes a commit to a package from the files it changes, using the same lo
 
 ### B3. Commit messages decide the bump (behavior 3)
 
-Make all the commits below in Project1 and run a dry run after each one. Nx keeps the highest bump since the last tag, so the computed version climbs:
+Make all the commits below in Project1, scoped `(Project1)` (see "Consequence for dependents" above), and run a dry run after each one. Nx keeps the highest bump since the last tag, so the computed version climbs:
 
-| Commit added                                     | Expected dry-run version for Project1 |
-| ------------------------------------------------ | ------------------------------------- |
-| `docs:` (edit `packages/project1/src/README.md`) | unchanged (1.0.1)                     |
-| `fix:`                                           | 1.0.2                                 |
-| `feat:`                                          | 1.1.0 (highest bump wins)             |
-| `feat!:` or a `BREAKING CHANGE:` footer          | 2.0.0                                 |
+| Commit added                                                | Expected dry-run version for Project1 | Observed (Project1 / Project2)  |
+| ----------------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| `docs(Project1):` (edit `packages/project1/src/README.md`)  | unchanged (1.0.1)                     | no change / no change           |
+| `fix(Project1):`                                            | 1.0.2                                 | 1.0.2 / 1.1.2                   |
+| `feat(Project1):`                                           | 1.1.0 (highest bump wins)             | 1.1.0 / 1.1.2                   |
+| `feat(Project1)!:` or a `BREAKING CHANGE:` footer           | 2.0.0                                 | 2.0.0 / 1.1.2                   |
 
--   [ ] Real run: `Project1@v2.0.0`, and Project2 1.1.1 → **1.1.2** (cascade, patch only).
--   [ ] One `fix:` commit touching both projects. Expected: Project1 **2.0.1**, Project2 **1.1.3**. Each project is bumped once, not twice: its own change and the cascade don't add up.
--   [ ] A `chore:` commit in a root file (`Directory.Build.props`). **To observe:** does Nx count root files for any project? Record what happens.
+The same commits without a scope gave the same Project1 versions, but Project2 followed Project1's bump type: 1.1.2, then 1.2.0, then 2.0.0. They were rewritten with the scope before being pushed.
+
+-   [x] Real run ([46913500833](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913500833)): `Project1@v2.0.0`, and Project2 1.1.1 → **1.1.2** (cascade, patch only). Both packages pushed; the Project1 changelog flags the breaking change with ⚠️.
+-   [x] One `fix:` commit touching both projects (`1437bb0`, no scope). Expected: Project1 **2.0.1**, Project2 **1.1.3**. Each project is bumped once, not twice: its own change and the cascade don't add up. **Passed** ([46913872521](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913872521)): Nx logged two reasons for Project2, both giving 1.1.3; both packages pushed.
+-   [x] A `chore:` commit in a root file (`Directory.Build.props`, `f5c7240`). **Observed:** Nx counts that file for **every** project, because `nx.json` lists it in `sharedGlobals` (`nx show projects --affected --files=Directory.Build.props` lists Project1, Project1.Tests and Project2). `chore:` gives no bump, so the dry run reported no change for either project. A throwaway `fix:` on the same file (dry run only, never pushed) gave Project1 2.0.2 and Project2 1.1.4: a release-relevant commit to a shared root file releases every package.
 
 ### B4. No version stored in files (behavior 2)
 
@@ -255,12 +259,12 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | A9                 | [46867207937](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46867207937) (dry run) | none | none | n/a | yes |
 | B1                 | [46900166577](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46900166577) (real run; initial attempt [46899490363](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46899490363) blocked at NuGet login) | `Project2@v1.1.0` | `ZeDTK.ReleaseLab.Project2` 1.1.0 | `ZeDTK.ReleaseLab.Project1` 1.0.0 | yes |
 | B2                 | [46905105090](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46905105090) | `Project1@v1.0.1`, `Project2@v1.1.1` | `ZeDTK.ReleaseLab.Project1` 1.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.1 | `ZeDTK.ReleaseLab.Project1` 1.0.1 | yes |
-| B3 (major)         |              |              |                 |                                  |                      |
-| B3 (both projects) |              |              |                 |                                  |                      |
+| B3 (major)         | [46913500833](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913500833) | `Project1@v2.0.0`, `Project2@v1.1.2` | `ZeDTK.ReleaseLab.Project1` 2.0.0, `ZeDTK.ReleaseLab.Project2` 1.1.2 | `ZeDTK.ReleaseLab.Project1` 2.0.0 | yes, with `(Project1)` scope; unscoped would give Project2 2.0.0 |
+| B3 (both projects) | [46913872521](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913872521) | `Project1@v2.0.1`, `Project2@v1.1.3` | `ZeDTK.ReleaseLab.Project1` 2.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.3 | `ZeDTK.ReleaseLab.Project1` 2.0.1 | yes |
 | B7 (failed run)    |              |              |                 |                                  |                      |
 | B7 (retry)         |              |              |                 |                                  |                      |
 | B7 (second retry)  |              |              |                 |                                  |                      |
-| B3 (root file)     |              |              |                 |                                  |                      |
+| B3 (root file)     | none (local dry run) | none | none | n/a | observed: root file counts for every project; `chore:` gives no bump |
 | B4                 |              |              |                 |                                  |                      |
 | B5 (replay)        |              |              |                 |                                  |                      |
 | B6                 |              |              |                 |                                  |                      |

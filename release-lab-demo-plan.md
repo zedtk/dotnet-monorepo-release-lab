@@ -172,16 +172,18 @@ Nx attributes a commit to a package from the files it changes, using the same lo
 
 ### B2. Dependency cascade (behavior 4)
 
--   [ ] `fix:` commit touching only Project1.
--   [ ] Dry run: Project1 1.0.0 → **1.0.1**, and Project2 1.1.0 → **1.1.1** through the cascade, although its code did not change. Nx logs two reasons for Project2 (the dependency was bumped, and the `fix:` commit affects it through Project1), but bumps it once.
--   [ ] Real run: tags `Project1@v1.0.1` and `Project2@v1.1.1`, both packages pushed.
--   [ ] Check that the `.nuspec` of Project2 1.1.1 depends on Project1 **>= 1.0.1**.
--   [ ] Consumer check. Wait a few minutes for indexing on the test feed, then create a throwaway console app with a `nuget.config` pointing to `https://apiint.nugettest.org/v3/index.json` and run:
+-   [x] `fix:` commit touching only Project1 (`cebb792`).
+-   [x] Dry run: Project1 1.0.0 → **1.0.1**, and Project2 1.1.0 → **1.1.1** through the cascade, although its code did not change. Nx logs two reasons for Project2 (the dependency was bumped, and the `fix:` commit affects it through Project1), but bumps it once. **Observed as expected**: Nx logged both "because a dependency was bumped" and "derived from conventional commits data" for Project2, each giving 1.1.1, and the Project2 changelog reads "Updated Project1 to 1.0.1".
+-   [x] Real run ([46905105090](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46905105090)): tags `Project1@v1.0.1` and `Project2@v1.1.1` (annotated, both on `cebb792`), two GitHub releases, both packages pushed.
+-   [x] Check that the `.nuspec` of Project2 1.1.1 depends on Project1 **>= 1.0.1**. The published package declares `<dependency id="ZeDTK.ReleaseLab.Project1" version="1.0.1" />` in the `net11.0` group.
+-   [x] Consumer check. Wait a few minutes for indexing on the test feed (about 4 minutes here), then create a throwaway console app with a `nuget.config` pointing to `https://apiint.nugettest.org/v3/index.json` and run:
 
     ```bash
     dotnet add package ZeDTK.ReleaseLab.Project2 --version 1.1.1
     dotnet list package --include-transitive    # Project1 1.0.1
     ```
+
+    **Passed** (`net11.0` console app, SDK 11.0.100, created outside the repo): Project2 1.1.1 resolved at top level, Project1 1.0.1 resolved as transitive.
 
 ### B3. Commit messages decide the bump (behavior 3)
 
@@ -252,7 +254,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | ------------------ | ------------ | ------------ | --------------- | -------------------------------- | -------------------- |
 | A9                 | [46867207937](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46867207937) (dry run) | none | none | n/a | yes |
 | B1                 | [46900166577](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46900166577) (real run; initial attempt [46899490363](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46899490363) blocked at NuGet login) | `Project2@v1.1.0` | `ZeDTK.ReleaseLab.Project2` 1.1.0 | `ZeDTK.ReleaseLab.Project1` 1.0.0 | yes |
-| B2                 |              |              |                 |                                  |                      |
+| B2                 | [46905105090](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46905105090) | `Project1@v1.0.1`, `Project2@v1.1.1` | `ZeDTK.ReleaseLab.Project1` 1.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.1 | `ZeDTK.ReleaseLab.Project1` 1.0.1 | yes |
 | B3 (major)         |              |              |                 |                                  |                      |
 | B3 (both projects) |              |              |                 |                                  |                      |
 | B7 (failed run)    |              |              |                 |                                  |                      |

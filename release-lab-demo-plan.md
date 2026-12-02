@@ -69,6 +69,7 @@ Each project must be packed with the version of **its own latest tag**, whether 
 -   **Why not MinVer:** on a commit after a tag, MinVer produces a pre-release (1.0.0 becomes 1.0.1-alpha.0.N), and its height counts every commit, not only those touching the project. When only Project2 is released, Project2's package would depend on a Project1 pre-release that was never published.
 -   **To verify:** that `System.Environment.GetEnvironmentVariable` is accepted as an MSBuild property function on the SDK in use. **Verified** on SDK 8.0.428 (2026-12-02): the local check produced `ZeDTK.ReleaseLab.Project1.9.9.9.nupkg` and `ZeDTK.ReleaseLab.Project2.8.8.8.nupkg`, and Project2's `.nuspec` declares `<dependency id="ZeDTK.ReleaseLab.Project1" version="9.9.9" />` (that is, >= 9.9.9). Without the variables, packages fall back to 1.0.0.
 -   The project names in the loop must match the Nx names reported in task 6; `$(MSBuildProjectName)` is the `.csproj` file name.
+    -   Since 3aef03c the loop is no longer hard-coded: it reads the projects from the tags reachable from the checked-out commit (`git tag --merged HEAD -l '*@v*'`). A new package needs a baseline tag (see the README's "Adding a package").
 -   [x] **Found while doing A8:** Nx needs version actions that work without a manifest. Nx ships version actions only for JS (`package.json`) and Docker; `@nx/dotnet` has none, up to 24.1.0. With the default `@nx/js` ones, the first dry run after tagging failed with `Cannot find packages\project2\src\package.json`, because resolving the Project1 → Project2 cascade reads the dependent's `package.json`. [`tools/nx-release/dotnet-version-actions.js`](tools/nx-release/dotnet-version-actions.js), set as `release.version.versionActions` in `nx.json`, reads and writes no file: versions come from the tags, and Nx still finds dependents from the project graph (the `ProjectReference` edges). Done in 093a1f6.
     -   It lives in `tools/nx-release/`, not `tools/release/`: the Visual Studio rule `[Rr]elease/` in `.gitignore` ignores any folder named `release`.
     -   Checked locally on a throwaway branch, dry runs only: an unscoped `fix:` in Project1 gives Project1 1.0.1 and Project2 1.0.1 (cascade); an unscoped `feat:` in Project2 gives Project2 1.1.0 and leaves Project1 unchanged.
@@ -78,7 +79,8 @@ Each project must be packed with the version of **its own latest tag**, whether 
 -   [x] Replace "pack every project under `packages/`" with "pack the projects tagged by this run", then map each `Project@vX.Y.Z` to `packages/<project in lower case>/src/<Project>.csproj`. Dependents bumped by the cascade are tagged too, so they are included. Done in dc21701.
     -   Not simply "the tags on `HEAD`": after a run with no new commit (B6), `HEAD` still carries the previous run's tags, and their versions would be pushed again. The workflow saves `git tag --points-at HEAD` before `nx release` and packs only the tags added after it (`comm -13`).
     -   When nothing was tagged, the push step is skipped (the NuGet login still runs, since it now comes before `nx release`; see A7).
--   [x] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently. Done in dc21701.
+    -   Since 3aef03c the `.csproj` is found by name (`git ls-files "packages/**/<Project>.csproj"`), not by folder, and the step fails unless exactly one file matches.
+-   [x] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently. Done in dc21701. This still holds in normal mode; only publish-only mode (B7) pushes with `--skip-duplicate`.
 
 ### A7. Publish with Trusted Publishing, without a stored API key
 
@@ -158,7 +160,7 @@ Nx attributes a commit to a package from the files it changes, using the same lo
     -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
     -   the NuGet login step succeeded: record the audience and `user` that worked (A7's **to verify** points)
 -   [ ] Check that the `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0.
--   **If a real run fails after `nx release`** (at build, pack or push), it has already created and pushed tags and GitHub releases. Before re-running, delete each tag that run created, with its release: `gh release delete <tag> --cleanup-tag --yes` (for example `gh release delete Project2@v1.1.0 --cleanup-tag --yes`), then `git fetch --prune --prune-tags origin` locally. Otherwise the re-run starts from the new tag, finds nothing to release, and the package is never pushed.
+-   **If a real run fails after `nx release`** (at build, pack or push), it has already created and pushed tags and GitHub releases. **Tags-first is the chosen order:** a failure may leave tags without packages, never packages without tags. Recovery uses publish-only mode: run the command the failed job writes to its summary, `gh workflow run release.yml -f dry-run=false -f publish-tags="<tags>"`, which builds the tagged commit and pushes those packages (B7). Do not delete the tags. If the tagged commit itself cannot be built, fix it in a new commit and release again: versions move forward.
 
 ### B2. Dependency cascade (behavior 4)
 
@@ -213,6 +215,23 @@ Make all the commits below in Project1 and run a dry run after each one. Nx keep
 
 -   [ ] Run the workflow with no commit since the last release. Expected: no version, tag, release or package.
 
+### B7. Degraded state and retry
+
+Tags-first means a failed publish leaves tags and GitHub releases without packages. This experiment produces that state on purpose, then finishes the publish with publish-only mode (the `publish-tags` input). Versions below are "the next patch": recompute them from the latest tags.
+
+1. [ ] `fix:` commit touching Project1 only, then `gh workflow run release.yml -f dry-run=false -f fail-before-push=true`. Expected:
+    -   the job fails right after `nx release`
+    -   new tags for Project1 and Project2 (cascade), and their GitHub releases
+    -   no new package on int.nugettest.org
+    -   the job summary lists the two tags and the retry command: `gh workflow run release.yml -f dry-run=false -f publish-tags="Project1@v<x> Project2@v<y>"`
+2. [ ] Run that retry command. Expected:
+    -   the run checks out the tagged commit and skips `nx release`
+    -   both packages pushed
+    -   Project2's `.nuspec` depends on the new Project1 version
+3. [ ] Run the same retry command again. Expected: the run succeeds, and both pushes are skipped as duplicates (`--skip-duplicate`, publish-only mode only).
+
+Optional: run the retry command with `-f dry-run=true` first. It packs without logging in or pushing, and uploads `artifacts/` as the `packages` artifact of the run.
+
 ## C. Document
 
 -   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then the commands to reproduce it and the expected result.
@@ -228,6 +247,9 @@ Make all the commits below in Project1 and run a dry run after each one. Nx keep
 | B2                 |              |              |                 |                                  |                      |
 | B3 (major)         |              |              |                 |                                  |                      |
 | B3 (both projects) |              |              |                 |                                  |                      |
+| B7 (failed run)    |              |              |                 |                                  |                      |
+| B7 (retry)         |              |              |                 |                                  |                      |
+| B7 (second retry)  |              |              |                 |                                  |                      |
 | B3 (root file)     |              |              |                 |                                  |                      |
 | B4                 |              |              |                 |                                  |                      |
 | B5 (replay)        |              |              |                 |                                  |                      |

@@ -1,5 +1,5 @@
 {
-  "name": "@zedtk/seedwork-dotnet",
+  "name": "@zedtk/dotnet-monorepo-release-lab",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "author": "Ze Dev ToolKit (ZeDTK)",
@@ -9,46 +9,12 @@
   "scripts": {
     "build": "nx run-many --target=build --all",
     "test": "nx run-many --target=test --all",
-    "pack": "nx run-many --target=pack --all",
-    "publish": "nx run-many --target=publish --all",
-    "release": "nx release --skip-publish",
-    "release:version": "nx release version",
-    "release:publish": "nx release publish"
+    "release:dry-run": "nx release --skip-publish --dry-run"
   },
   "private": true,
   "devDependencies": {
-    "@eslint/js": "^9.8.0",
-    "@nx/dotnet": "^22.0.2",
-    "@nx/eslint": "22.0.3",
-    "@nx/eslint-plugin": "22.0.3",
-    "@nx/jest": "22.0.3",
-    "@nx/js": "22.0.3",
-    "@nx/plugin": "^22.0.3",
-    "@nx/workspace": "22.0.2",
-    "@swc-node/register": "^1.11.1",
-    "@swc/cli": "~0.6.0",
-    "@swc/core": "^1.15.1",
-    "@swc/helpers": "~0.5.11",
-    "@types/jest": "^30.0.0",
-    "@types/node": "^24.10.1",
-    "eslint": "^9.8.0",
-    "eslint-config-prettier": "^10.0.0",
-    "jest": "^30.0.2",
-    "jest-environment-node": "^30.0.2",
-    "jest-util": "^30.0.2",
-    "jsonc-eslint-parser": "^2.1.0",
-    "nx": "22.0.2",
-    "prettier": "^2.6.2",
-    "ts-jest": "^29.4.0",
-    "ts-node": "10.9.1",
-    "tslib": "^2.3.0",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.40.0"
-  },
-  "workspaces": [
-    "packages/*"
-  ],
-  "dependencies": {
-    "@nx/devkit": "22.0.3"
+    "@nx/dotnet": "22.0.2",
+    "@nx/js": "22.0.2",
+    "nx": "22.0.2"
   }
 }

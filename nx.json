@@ -12,14 +12,7 @@
       "!{projectRoot}/test/**/*",
       "!{projectRoot}/**/*.Tests/**/*",
       "!{projectRoot}/**/bin/**/*",
-      "!{projectRoot}/**/obj/**/*",
-      "!{projectRoot}/.eslintrc.json",
-      "!{projectRoot}/eslint.config.mjs",
-      "!{projectRoot}/**/?(*.)+(spec|test).[jt]s?(x)?(.snap)",
-      "!{projectRoot}/tsconfig.spec.json",
-      "!{projectRoot}/jest.config.[jt]s",
-      "!{projectRoot}/src/test-setup.[jt]s",
-      "!{projectRoot}/test-setup.[jt]s"
+      "!{projectRoot}/**/obj/**/*"
     ],
     "sharedGlobals": [
       "{workspaceRoot}/Directory.Build.props"
@@ -55,53 +48,10 @@
         "production",
         "^production"
       ]
-    },
-    "publish": {
-      "cache": false,
-      "dependsOn": [
-        "pack"
-      ]
-    },
-    "@nx/js:tsc": {
-      "cache": true,
-      "dependsOn": [
-        "^build"
-      ],
-      "inputs": [
-        "production",
-        "^production"
-      ]
-    },
-    "@nx/eslint:lint": {
-      "cache": true,
-      "inputs": [
-        "default",
-        "{workspaceRoot}/.eslintrc.json",
-        "{workspaceRoot}/.eslintignore",
-        "{workspaceRoot}/eslint.config.mjs"
-      ]
-    },
-    "@nx/jest:jest": {
-      "cache": true,
-      "inputs": [
-        "default",
-        "^production",
-        "{workspaceRoot}/jest.preset.js"
-      ],
-      "options": {
-        "passWithNoTests": true
-      },
-      "configurations": {
-        "ci": {
-          "ci": true,
-          "codeCoverage": true
-        }
-      }
     }
   },
   "plugins": [
-    "@nx/dotnet",
-    "@zedtk/nx-dotnet-nuget-publish"
+    "@nx/dotnet"
   ],
   "release": {
     "projects": [
@@ -124,6 +74,5 @@
       "tagMessage": "Release {version}"
     },
     "releaseTagPattern": "{projectName}@v{version}"
-  },
-  "nxCloudId": "6911ea7a111df92acd3b6960"
+  }
 }

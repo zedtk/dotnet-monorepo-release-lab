@@ -248,7 +248,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 
 ## C. Document
 
--   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then the commands to reproduce it and the expected result.
+-   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then the commands to reproduce it and the expected result. Done for behaviors 1, 3 and 4 (from B1 to B3); behaviors 2 and 5 wait for B4 and B5.
 -   [ ] Tick the A items in this plan as they land, and fill in the evidence log after each run.
 -   [ ] Record the points marked **to verify** and **to observe**, with what actually happened.
 

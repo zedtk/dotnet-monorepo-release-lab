@@ -33,7 +33,7 @@ Do these before creating the baseline tags (A8), so these commits never count as
 ### A4. Push the tags and create the GitHub releases
 
 -   [x] No change needed. When a changelog has `createRelease` set, the `nx release` command already runs `git push --follow-tags --no-verify --atomic` **before** it creates the GitHub releases (`node_modules/nx/src/command-line/release/release.js`, the `shouldPush` block). A `git push origin --tags` step after `nx release` would come too late: GitHub would already have created the tags, as lightweight tags, while creating the releases.
--   **To verify** on the first real run (B1): the new tag is on the remote as an annotated tag (`git ls-remote --tags origin` lists a `^{}` line for it), and the GitHub release points to it.
+-   **Verified on the B1 real run (46900166577):** `git ls-remote --tags origin` showed `Project2@v1.1.0` and its peeled `^{}` commit, and the GitHub release points to that tag.
 
 ### A5. Give each package its own version at pack time
 
@@ -114,6 +114,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
 -   **To verify** on the first real run (B1):
     -   The OIDC audience the test gallery expects. `https://int.nugettest.org` is a guess: the gallery checks the token against its own configuration, which is not published. A wrong value fails at the login step, before any push.
     -   That `user` is the profile name of the person who created the policy (`GuyLescalier`), although the policy is owned by `zedtk`.
+-   **Verified on the B1 real run (46900166577):** audience `https://int.nugettest.org` and user `GuyLescalier` successfully exchanged the OIDC token for a temporary NuGet API key.
 -   For the real repo: create the same policy on nuget.org, and drop `token-service-url` and `audience` (their defaults point at nuget.org).
 
 ### A8. Create the baseline tags
@@ -152,15 +153,15 @@ Nx attributes a commit to a package from the files it changes, using the same lo
 
 ### B1. Independent versions (behavior 1)
 
--   [ ] `feat:` commit touching only Project2.
+-   [x] `feat:` commit touching only Project2 (`20016d0`).
 -   [x] Dry run: Project2 1.0.0 → **1.1.0**; Project1 unchanged.
--   [ ] Real run:
+-   [x] Real run ([46900166577](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46900166577)):
     -   exactly one new tag, `Project2@v1.1.0`
     -   one new GitHub release
     -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
-    -   the NuGet login step succeeded: record the audience and `user` that worked (A7's **to verify** points)
--   **Attempted 2026-12-02 (run 46899490363):** the NuGet login failed before `nx release` with HTTP 400: `The organization 'zedtk' does not have a confirmed email address.` No tag or GitHub release was created, and no package was pushed. The attempted login used audience `https://int.nugettest.org` and user `GuyLescalier`; they are not yet verified as working.
--   [ ] Check that the `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0.
+    -   NuGet login succeeded with audience `https://int.nugettest.org` and user `GuyLescalier`
+-   **Initial attempt (run 46899490363):** NuGet login failed before `nx release` with HTTP 400 because organization `zedtk` did not have a confirmed email address. After the organization email was confirmed, the retry succeeded.
+-   [x] The `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0. Verified from a local pack of the tagged source; its dependency is `ZeDTK.ReleaseLab.Project1` version `1.0.0`.
 -   **If a real run fails after `nx release`** (at build, pack or push), it has already created and pushed tags and GitHub releases. **Tags-first is the chosen order:** a failure may leave tags without packages, never packages without tags. Recovery uses publish-only mode: run the command the failed job writes to its summary, `gh workflow run release.yml -f dry-run=false -f publish-tags="<tags>"`, which builds the tagged commit and pushes those packages (B7). Do not delete the tags. If the tagged commit itself cannot be built, fix it in a new commit and release again: versions move forward.
 
 ### B2. Dependency cascade (behavior 4)
@@ -244,7 +245,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | Experiment         | Workflow run | Tags created | Packages pushed | `.nuspec` dependency of Project2 | Matches expectation? |
 | ------------------ | ------------ | ------------ | --------------- | -------------------------------- | -------------------- |
 | A9                 | [46867207937](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46867207937) (dry run) | none | none | n/a | yes |
-| B1                 | [46899490363](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46899490363) (real run; NuGet login failed) | none | none | n/a | dry run yes; real run blocked before release |
+| B1                 | [46900166577](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46900166577) (real run; initial attempt [46899490363](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46899490363) blocked at NuGet login) | `Project2@v1.1.0` | `ZeDTK.ReleaseLab.Project2` 1.1.0 | `ZeDTK.ReleaseLab.Project1` 1.0.0 | yes |
 | B2                 |              |              |                 |                                  |                      |
 | B3 (major)         |              |              |                 |                                  |                      |
 | B3 (both projects) |              |              |                 |                                  |                      |

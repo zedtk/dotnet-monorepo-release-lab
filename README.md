@@ -16,6 +16,19 @@ A repository that ships several NuGet packages has to handle five behaviors that
 
 The placeholder packages are named generically so that nothing ties the lab to a real library. `Project1` has no dependency, and `Project2` depends on `Project1`.
 
+## Adding a package
+
+Two rules apply to every new package under `packages/`:
+
+-   **The Nx project name must equal the `.csproj` file name** (`Project3` for `Project3.csproj`). The release tags (`{projectName}@v{version}`) use the Nx name, and `Directory.Build.props` reads the version from `LAB_VERSION_$(MSBuildProjectName)`, which uses the file name. If the two differ, the package is packed with the wrong version.
+-   **Create a baseline tag by hand before its first release**, on the commit that adds the package:
+
+    ```bash
+    git tag -a Project3@v1.0.0 -m "Baseline 1.0.0" && git push origin Project3@v1.0.0
+    ```
+
+    `nx release` fails on a project that has no tag (`No git tags matching pattern "{projectName}@v{version}"`). `--first-release` fails too: it falls back to a version stored in a file, and the lab's version actions (`tools/nx-release/dotnet-version-actions.js`) have no such file.
+
 ## How each behavior is handled, and how to reproduce it
 
 Each chapter is written once its behavior has been proven in this repository: how it works, then the commands to reproduce it and the expected result.

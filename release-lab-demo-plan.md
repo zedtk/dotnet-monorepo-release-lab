@@ -77,7 +77,7 @@ Each project must be packed with the version of **its own latest tag**, whether 
 
 -   [x] Replace "pack every project under `packages/`" with "pack the projects tagged by this run", then map each `Project@vX.Y.Z` to `packages/<project in lower case>/src/<Project>.csproj`. Dependents bumped by the cascade are tagged too, so they are included. Done in dc21701.
     -   Not simply "the tags on `HEAD`": after a run with no new commit (B6), `HEAD` still carries the previous run's tags, and their versions would be pushed again. The workflow saves `git tag --points-at HEAD` before `nx release` and packs only the tags added after it (`comm -13`).
-    -   When nothing was tagged, the login and push steps are skipped.
+    -   When nothing was tagged, the push step is skipped (the NuGet login still runs, since it now comes before `nx release`; see A7).
 -   [x] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently. Done in dc21701.
 
 ### A7. Publish with Trusted Publishing, without a stored API key
@@ -89,10 +89,10 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
     -   Publisher: GitHub Actions. Repository owner `zedtk` (GitHub ID 84019510), repository `dotnet-monorepo-release-lab` (GitHub ID 1479439175), workflow `release.yml`, no environment.
     -   Scope: **Push new packages and package versions** (neither package exists on the feed yet, so the first push creates them), glob `ZeDTK.ReleaseLab.*`.
     -   The policy is bound to the GitHub IDs, so a repository deleted and recreated under the same name would not match.
--   [x] In `release.yml` (done in 14b2654; the login and push steps run only when this run packed something):
+-   [x] In `release.yml` (done in 14b2654; login moved before `nx release` in 21b172f):
 
     -   Add `id-token: write` to the `release` job's `permissions`.
-    -   Right before the push step, add the login step:
+    -   Right before "Create release and tags" (the `nx release` step), add the login step:
 
         ```yaml
         - name: NuGet login (OIDC to temporary API key)
@@ -108,7 +108,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
     -   In the push step (the one A6 changes), use `--api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}` instead of `secrets.NUGET_API_KEY`.
 
 -   [x] Do not create a `NUGET_API_KEY` secret: `gh secret list --repo zedtk/dotnet-monorepo-release-lab` stays empty, and `release.yml` no longer references `secrets.NUGET_API_KEY`.
--   Keep the login step right before the push: the temporary key lasts one hour, and each OIDC token gets a single key.
+-   The login step runs before `nx release`, so a login failure (wrong audience, wrong `user`) stops the run before any tag or GitHub release exists. The temporary key lasts one hour, enough for the rest of the job; each OIDC token gets a single key. `concurrency: { group: release, cancel-in-progress: false }` queues a second run instead of letting two runs tag at once (21b172f, which also dropped the unused `pull-requests: write`).
 -   **To verify** on the first real run (B1):
     -   The OIDC audience the test gallery expects. `https://int.nugettest.org` is a guess: the gallery checks the token against its own configuration, which is not published. A wrong value fails at the login step, before any push.
     -   That `user` is the profile name of the person who created the policy (`GuyLescalier`), although the policy is owned by `zedtk`.
@@ -158,6 +158,7 @@ Nx attributes a commit to a package from the files it changes, using the same lo
     -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
     -   the NuGet login step succeeded: record the audience and `user` that worked (A7's **to verify** points)
 -   [ ] Check that the `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0.
+-   **If a real run fails after `nx release`** (at build, pack or push), it has already created and pushed tags and GitHub releases. Before re-running, delete each tag that run created, with its release: `gh release delete <tag> --cleanup-tag --yes` (for example `gh release delete Project2@v1.1.0 --cleanup-tag --yes`), then `git fetch --prune --prune-tags origin` locally. Otherwise the re-run starts from the new tag, finds nothing to release, and the package is never pushed.
 
 ### B2. Dependency cascade (behavior 4)
 

@@ -173,4 +173,28 @@ The **scope** decides which projects a commit counts for directly:
 
 ### 5. Safe experiments
 
-_Not proven yet._
+**How it works.**
+
+-   **The feed is the NuGet test gallery, hard-coded.** The workflow's only push uses `NUGET_SOURCE`, set to `https://apiint.nugettest.org/v3/index.json`, and both login steps ask int.nugettest.org for a key. The Trusted Publishing policy exists only on that gallery, so the workflow cannot get a key for nuget.org.
+-   **No stored key.** The `NuGet/login` step trades the job's GitHub OIDC token (`id-token: write`) for a NuGet API key valid for one hour. The policy only accepts tokens from this repository's `release.yml`, matched by the GitHub IDs of the owner and the repository. The repository has no secret, and the workflow reads none besides `GITHUB_TOKEN`.
+-   **Fail before tagging.** The login runs before `nx release`, so a login failure stops the run before any tag or GitHub release exists. `concurrency: release` queues a second run instead of letting two runs tag at once.
+-   **Dry run by default.** The `dry-run` input defaults to `true`. It runs `nx release --skip-publish --dry-run`, and skips the login, build, pack and push steps. The run computes and logs the versions, and creates nothing.
+-   **Undo.** `gh release delete <tag> --cleanup-tag --yes` deletes a GitHub release and its tag. This works because the repository's immutable releases setting is off. Running the workflow again recreates them.
+-   **Limits of the undo.**
+    -   **The feed keeps its packages:** a version already pushed cannot be replaced, so the replayed push fails with 409. The workflow pushes without `--skip-duplicate`, so that a duplicate fails loudly.
+    -   **Tags move:** Nx tags the current `HEAD`, so a replayed tag points to a later commit than the one its package was built from.
+    -   **Cascaded tags are part of the run:** undo a run by deleting **all** its tags. If a cascaded tag stays, the replay creates a new version of that dependent instead.
+
+**In another repository.** Use the [common setup](#common-setup), and:
+
+-   **Start on the test gallery.** Create an account and a Trusted Publishing policy on int.nugettest.org, and point `NUGET_SOURCE`, `token-service-url` and `audience` at it. The login `user` is the profile name of the policy's creator, even when an organization owns the policy. The organization must have a confirmed email address, otherwise the login fails with HTTP 400.
+-   **Go live by changing the target, not the workflow.** Create the same policy on nuget.org, set `NUGET_SOURCE` to `https://api.nuget.org/v3/index.json`, and drop `token-service-url` and `audience` (their defaults point at nuget.org). Keep the policy restricted to the workflow file and the package ID prefix.
+-   **Keep `dry-run` defaulting to `true`**, and keep the login before `nx release`.
+-   **Decide on immutable releases.** Leave them off while experimenting, so that tags and releases can be deleted and replayed. Turn them on for production releases: a published version then can never be retagged. `gh api repos/<owner>/<repo>/immutable-releases` shows the setting.
+-   **On the feed, move forward instead of replaying.** To fix a bad version, release the next one, and unlist the bad one on the gallery if needed.
+
+**Proven here** (B5):
+
+-   The only push source is the test gallery, the repository has no secret, and nuget.org has no `ZeDTK.ReleaseLab` package.
+-   With two releases deleted, a workflow dry run computed their versions again, and left the 20 tag refs, the 7 releases and the feed unchanged.
+-   The real replay recreated both tags and releases, on the current `HEAD`. The push failed with 409 on the existing Project2 1.1.4.

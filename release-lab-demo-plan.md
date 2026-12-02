@@ -218,14 +218,14 @@ The same commits without a scope gave the same Project1 versions, but Project2 f
 
 ### B5. Safe experiments (behavior 5)
 
--   [ ] **Test feed hard-coded:** `git grep -n "nuget" -- .github/workflows/` shows only `https://apiint.nugettest.org/v3/index.json` as the push source.
--   [ ] **No stored key:** `gh secret list --repo zedtk/dotnet-monorepo-release-lab` is empty; the pushes used the temporary key from the NuGet login step, which only the `release.yml` workflow of this repository can get.
--   [ ] **Dry run creates nothing:** compare `git ls-remote --tags origin` and `gh release list` before and after a dry run.
--   [ ] **Test feed only:** search nuget.org for `ZeDTK.ReleaseLab`. Expected: nothing.
--   [ ] **Undo and replay:**
-    1. `gh release delete "Project1@v3.0.1" --cleanup-tag --yes`.
-    2. Run the workflow again. Expected: the tag `Project1@v3.0.1` is recreated, which proves immutable releases are off.
-    3. Record what the feed does with the version that already exists (expected: the push fails, since `--skip-duplicate` was removed in A6). This is the documented limit: on the test feed, move versions forward instead of replaying.
+-   [x] **Test feed hard-coded:** `git grep -n "nuget" -- .github/workflows/` shows only `https://apiint.nugettest.org/v3/index.json` as the push source. **Passed:** the only push is `dotnet nuget push ... --source "$NUGET_SOURCE"`, and `NUGET_SOURCE` is that URL; both login steps use `https://int.nugettest.org/api/v2/token`.
+-   [x] **No stored key:** `gh secret list --repo zedtk/dotnet-monorepo-release-lab` is empty; the pushes used the temporary key from the NuGet login step, which only the `release.yml` workflow of this repository can get. **Passed:** no repository secret, no environment, and the workflow references only `secrets.GITHUB_TOKEN`. Organization secrets cannot be listed without `admin:org` (403), but the workflow reads none. Every real run logs `Successfully exchanged OIDC token for NuGet API key.`
+-   [x] **Dry run creates nothing:** compare `git ls-remote --tags origin` and `gh release list` before and after a dry run. **Passed** ([46927793105](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927793105)), run right after the undo below so that it had versions to compute (Project1 3.0.1, Project2 1.1.4): the 20 tag refs and 7 releases were identical before and after, the feed did not change, and the login, build, pack and push steps were skipped.
+-   [x] **Test feed only:** search nuget.org for `ZeDTK.ReleaseLab`. Expected: nothing. **Passed:** the nuget.org search returns 0 hits, and `api.nuget.org/v3-flatcontainer/zedtk.releaselab.project{1,2}/index.json` and the package pages return 404. The test feed has Project1 1.0.0, 1.0.1, 2.0.0, 2.0.1, 3.0.1 and Project2 1.1.0 to 1.1.4.
+-   [x] **Undo and replay:**
+    1. `gh release delete "Project1@v3.0.1" --cleanup-tag --yes`. **Changed:** `Project2@v1.1.4` was deleted too. A local check (local tag deleted, dry run) showed that deleting only `Project1@v3.0.1` makes the replay cascade to a **new** `Project2@v1.1.5`, whose package would then not be pushed (the push stops at the first 409). A run is undone by deleting **all** its tags, cascaded ones included.
+    2. Run the workflow again. Expected: the tag `Project1@v3.0.1` is recreated, which proves immutable releases are off. **Passed** ([46927868622](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927868622)): `Project1@v3.0.1` and `Project2@v1.1.4` and their GitHub releases were recreated; `gh api repos/zedtk/dotnet-monorepo-release-lab/immutable-releases` gives `{"enabled":false}`. **Found:** the recreated tags point to the current `HEAD` (`7927d0c`), not to `245ef7b`, the commit the packages on the feed were built from: Nx tags `HEAD`. Only documentation changed between the two, so the package contents are the same, but a replay does not restore a tag's position.
+    3. Record what the feed does with the version that already exists (expected: the push fails, since `--skip-duplicate` was removed in A6). This is the documented limit: on the test feed, move versions forward instead of replaying. **Passed:** the job failed at the push with `409 (A package with ID 'ZeDTK.ReleaseLab.Project2' and version '1.1.4' already exists and cannot be modified.)`. The push takes the `.nupkg` files in file-system order (Project2 first here) and stops at the first failure. The feed's versions did not change.
 
 ### B6. Nothing to release
 
@@ -250,7 +250,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 
 ## C. Document
 
--   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 4 (from B1 to B4); behavior 5 waits for B5.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 5 (from B1 to B5).
 -   [ ] Tick the A items in this plan as they land, and fill in the evidence log after each run.
 -   [ ] Record the points marked **to verify** and **to observe**, with what actually happened.
 
@@ -268,5 +268,5 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | B7 (second retry)  |              |              |                 |                                  |                      |
 | B3 (root file)     | none (local dry run) | none | none | n/a | observed: root file counts for every project; `chore:` gives no bump |
 | B4                 | [46924669003](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46924669003) | `Project1@v3.0.1`, `Project2@v1.1.4` (plus `Project1@v3.0.0` by hand) | `ZeDTK.ReleaseLab.Project1` 3.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.4 | `ZeDTK.ReleaseLab.Project1` 3.0.1 | yes |
-| B5 (replay)        |              |              |                 |                                  |                      |
+| B5 (replay)        | [46927868622](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927868622) (dry run before it: [46927793105](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927793105), nothing created) | `Project1@v3.0.1`, `Project2@v1.1.4` recreated, on `7927d0c` instead of `245ef7b` | none: 409 on Project2 1.1.4, push stopped | n/a (the 1.1.4 already on the feed depends on Project1 3.0.1) | yes, with both tags deleted; tags move to `HEAD` |
 | B6                 |              |              |                 |                                  |                      |

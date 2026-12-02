@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Project-specific NuGet metadata -->
+    <PackageId>ZeDTK.ReleaseLab.Project2</PackageId>
+    <Title>Release lab Project2</Title>
+    <Description>Placeholder package for release-pipeline tests. Not a real library.</Description>
+    <PackageTags>release-lab;placeholder</PackageTags>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\project1\src\Project1.csproj" />
+  </ItemGroup>
+
+</Project>

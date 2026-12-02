@@ -146,7 +146,7 @@ For each experiment:
 2. Run `npm run release:dry-run` locally, or the workflow in dry-run mode. Run `git fetch --tags origin` first: the workflow creates the tags on the remote, and a local dry run without them computes from the previous release (seen in B3).
 3. Run the workflow for real: `gh workflow run release.yml -f dry-run=false`.
 4. Record the evidence in the log at the end of this file.
-5. Update the README chapter of the behavior the experiment proves ("How each behavior is handled, and how to reproduce it"). Cover how it works, the commands to reproduce it, and the expected result, then add any finding that changes an earlier chapter.
+5. Update the README chapter of the behavior the experiment proves ("How each behavior is handled, and how to reproduce it"). Explain how it works, and what another repository must set up or decide to get the same behavior. Add a short "Proven here" summary of the evidence, then update any earlier chapter that a finding changes.
 
 To change a package without touching real code:
 
@@ -203,7 +203,7 @@ The same commits without a scope gave the same Project1 versions, but Project2 f
 
 -   [x] Real run ([46913500833](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913500833)): `Project1@v2.0.0`, and Project2 1.1.1 → **1.1.2** (cascade, patch only). Both packages pushed; the Project1 changelog flags the breaking change with ⚠️.
 -   [x] One `fix:` commit touching both projects (`1437bb0`, no scope). Expected: Project1 **2.0.1**, Project2 **1.1.3**. Each project is bumped once, not twice: its own change and the cascade don't add up. **Passed** ([46913872521](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913872521)): Nx logged two reasons for Project2, both giving 1.1.3; both packages pushed.
--   [x] A `chore:` commit in a root file (`Directory.Build.props`, `f5c7240`). **Observed:** Nx counts that file for **every** project, because `nx.json` lists it in `sharedGlobals` (`nx show projects --affected --files=Directory.Build.props` lists Project1, Project1.Tests and Project2). `chore:` gives no bump, so the dry run reported no change for either project. A throwaway `fix:` on the same file (dry run only, never pushed) gave Project1 2.0.2 and Project2 1.1.4: a release-relevant commit to a shared root file releases every package.
+-   [x] A `chore:` commit in a root file (`Directory.Build.props`, `f5c7240`). **Observed:** Nx counts that file for **every** project (`nx show projects --affected --files=Directory.Build.props` lists Project1, Project1.Tests and Project2). It is a task input of every project: `@nx/dotnet` lists `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig` in the inputs of its `build:release` targets, and `nx.json` adds `Directory.Build.props` through `sharedGlobals`. `global.json`, `nuget.config` and `Directory.Packages.props` affect every project too; the root `README.md` and `tools/` affect none. `chore:` gives no bump, so the dry run reported no change for either project. A throwaway `fix:` on the same file (dry run only, never pushed) gave Project1 2.0.2 and Project2 1.1.4: a release-relevant commit to a shared root file releases every package.
 
 ### B4. No version stored in files (behavior 2)
 
@@ -249,7 +249,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 
 ## C. Document
 
--   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then the commands to reproduce it and the expected result. Done for behaviors 1, 3 and 4 (from B1 to B3); behaviors 2 and 5 wait for B4 and B5.
+-   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1, 3 and 4 (from B1 to B3); behaviors 2 and 5 wait for B4 and B5.
 -   [ ] Tick the A items in this plan as they land, and fill in the evidence log after each run.
 -   [ ] Record the points marked **to verify** and **to observe**, with what actually happened.
 

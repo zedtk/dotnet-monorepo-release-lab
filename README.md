@@ -39,41 +39,62 @@ These rules apply to every new package under `packages/`:
 
 ## How each behavior is handled, and how to reproduce it
 
-Each chapter is written once its behavior has been proven in this repository: how it works, then the commands to reproduce it and the expected result. The runs behind each chapter are listed in the evidence log of [release-lab-demo-plan.md](release-lab-demo-plan.md).
+Each chapter is written once its behavior has been proven in this repository. It explains how the behavior works, then what to set up to get the same behavior in another repository. The runs that prove it are listed in the evidence log of [release-lab-demo-plan.md](release-lab-demo-plan.md).
 
-To reproduce any of them, commit, push, then compare a local dry run with a real run:
+### Common setup
 
-```bash
-git fetch --tags origin                       # the workflow creates tags on the remote only
-npm run release:dry-run                       # nx release --skip-publish --dry-run
-gh workflow run release.yml -f dry-run=false  # real run: tags, GitHub releases, packages
-```
+Every behavior below rests on this setup. To reproduce any of them in another .NET repository:
 
-Without `git fetch --tags`, a local dry run computes from the previous release and shows the wrong versions.
+1. **Make it an Nx workspace with the .NET plugin.** Install the `devDependencies` of [package.json](package.json) (`nx`, `@nx/dotnet` and `@nx/js`, at the same version), and add `"plugins": ["@nx/dotnet"]` to `nx.json`. `@nx/dotnet` turns each `.csproj` into an Nx project, and each `ProjectReference` into a dependency edge.
+2. **Name each Nx project like its `.csproj` file** (see [Adding a package](#adding-a-package)).
+3. **Copy [tools/nx-release/dotnet-version-actions.js](tools/nx-release/dotnet-version-actions.js).** Nx ships version actions only for `package.json` and Docker, and `@nx/dotnet` has none. The default ones fail on .NET projects (`Cannot find ... package.json`). These read and write no file: versions come from the tags. Do not put the file in a folder named `release`: the Visual Studio `.gitignore` ignores `[Rr]elease/`.
+4. **Add the `release` section of [nx.json](nx.json):**
+
+    ```json
+    "release": {
+      "projects": ["packages/**", "!**/*.Tests"],
+      "projectsRelationship": "independent",
+      "version": {
+        "conventionalCommits": true,
+        "versionActions": "./tools/nx-release/dotnet-version-actions.js"
+      },
+      "changelog": { "projectChangelogs": { "createRelease": "github", "file": false } },
+      "git": { "commit": false, "tag": true, "tagMessage": "Release {version}" },
+      "releaseTag": { "pattern": "{projectName}@v{version}" }
+    }
+    ```
+
+    Also set `defaultBase` to the real default branch (`main` here).
+
+5. **Read the package version from the environment** in `Directory.Build.props`:
+
+    ```xml
+    <PropertyGroup>
+      <LabTagVersion>$([System.Environment]::GetEnvironmentVariable('LAB_VERSION_$(MSBuildProjectName)'))</LabTagVersion>
+      <Version Condition="'$(LabTagVersion)' != ''">$(LabTagVersion)</Version>
+    </PropertyGroup>
+    ```
+
+6. **Copy [.github/workflows/release.yml](.github/workflows/release.yml)** and adapt `NUGET_SOURCE` and the `NuGet/login` inputs (`user`, `token-service-url`, `audience`) to your feed. On nuget.org, create a [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for the workflow, and drop `token-service-url` and `audience`, whose defaults point at nuget.org. The workflow needs `fetch-depth: 0` (Nx reads the whole history and the tags), a git identity (the tags are annotated), and `contents: write` and `id-token: write` permissions.
+7. **Create and publish a baseline tag for each package** (see [Adding a package](#adding-a-package)).
+
+To check the setup, run `git fetch --tags origin`, then `npx nx release --skip-publish --dry-run`. Without the fetch, a local dry run misses the tags created by the workflow, and computes from an older release.
 
 ### 1. Independent versions
 
 **How it works.**
 
--   `nx.json` sets `release.projectsRelationship` to `independent`, and `release.releaseTag.pattern` to `{projectName}@v{version}`: each package has its own tags, such as `Project2@v1.1.0`.
+-   `release.projectsRelationship` is `independent`, and `release.releaseTag.pattern` is `{projectName}@v{version}`: each package has its own tags, such as `Project2@v1.1.0`.
 -   Nx assigns each commit to projects from the files it changes, with the same logic as `nx affected`. A project with no relevant commit since its latest tag gets no new version.
--   The workflow records `git tag --points-at HEAD` before `nx release` and packs only the tags added by the run. A package that is not released is not packed or pushed.
--   Every package, released or not, is built with the version of its own latest tag (`LAB_VERSION_<Project>`, read by `Directory.Build.props`). So a released package declares the version of each dependency that is already on the feed.
+-   The workflow records `git tag --points-at HEAD` before `nx release`, and packs only the tags added by the run. A package that is not released is not packed or pushed.
+-   Every package, released or not, is built with the version of its own latest tag: the workflow sets `LAB_VERSION_<Project>` for each one, and `Directory.Build.props` reads it. A released package therefore declares the version of each dependency that is already on the feed.
 
-**Reproduce.** Change Project2 only (Project2 depends on Project1, not the other way round):
+**In another repository.** Use the [common setup](#common-setup). Two points matter for this behavior:
 
-```bash
-echo "// lab" >> packages/project2/src/Lab.cs
-git add packages/project2/src/Lab.cs && git commit -m "feat: change Project2 only" && git push
-```
+-   **Pack only the released tags.** Packing every project would push again the versions of the packages that did not change, and the push fails on a version that already exists. Keep the workflow's "Record existing tags on HEAD", "List the tags created by this run" and "Pack the packages of the released tags" steps.
+-   **Publish each baseline.** A dependent released before its dependency was ever pushed declares a package that is not on the feed, and its consumers cannot restore it.
 
-**Expected.**
-
--   The dry run gives Project2 its next minor version, and reports `No changes were detected` for Project1.
--   The real run creates one tag and one GitHub release, for Project2, and pushes only `ZeDTK.ReleaseLab.Project2`.
--   Its `.nuspec` depends on Project1's current version. Proven in B1: Project2 1.0.0 → 1.1.0, Project1 stayed at 1.0.0, and Project2 1.1.0 depends on Project1 1.0.0.
-
-That dependency must exist on the feed: publish the baseline of each package (see [Adding a package](#adding-a-package)).
+**Proven here** (B1): a `feat:` commit in Project2 only released Project2 1.1.0. Project1 stayed at 1.0.0 and was not packed, and Project2 1.1.0 depends on Project1 1.0.0.
 
 ### 2. No version stored in files
 
@@ -81,72 +102,55 @@ _Not proven yet._
 
 ### 3. Commit messages decide the bump
 
-**How it works.** `nx.json` sets `release.version.conventionalCommits` to `true`. Nx reads the commits since the project's latest tag, maps each type to a bump, and applies the **highest** one, once:
+**How it works.** `release.version.conventionalCommits` is `true`. Nx reads the commits since a project's latest tag, maps each type to a bump, and applies the **highest** one, once:
 
-| Commit                                                          | Bump  |
-| --------------------------------------------------------------- | ----- |
-| `fix:`                                                          | patch |
-| `feat:`                                                         | minor |
-| `!` after the type (`feat!:`), or a `BREAKING CHANGE:` footer   | major |
+| Commit                                                              | Bump  |
+| ------------------------------------------------------------------- | ----- |
+| `fix:`                                                              | patch |
+| `feat:`                                                             | minor |
+| `!` after the type (`feat!:`), or a `BREAKING CHANGE:` footer       | major |
 | `docs:`, `chore:`, `ci:`, `test:`, and also `perf:` and `refactor:` | none  |
 
 The **scope** decides which projects a commit counts for directly:
 
 -   **No scope**, or a scope **exactly equal** to the Nx project name, case included (`feat(Project1):`): the commit counts fully for the project.
 -   **Any other scope**, including `project1` in lower case: the commit is indirect for every project, and gives at most a patch.
--   A commit counts for every project it affects, dependents included (see [Dependency cascade](#4-dependency-cascade)). Scope a commit that changes one project with that project's name.
+-   A commit counts for every project it affects, dependents included (see [Dependency cascade](#4-dependency-cascade)).
 
-**Root files count for every project.** `nx.json` lists `Directory.Build.props` in `sharedGlobals`, which every project's inputs include. A `chore:` commit there releases nothing, but a `fix:` commit there releases every package.
+**Root files count for every project.** Nx counts a commit for every project whose task inputs include one of its files. `@nx/dotnet` adds `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig` to the inputs of its build targets, and `nx.json` adds `Directory.Build.props` again through `sharedGlobals`. A `chore:` commit in one of these files releases nothing, but a `fix:` commit there releases every package. Other root files, such as this README, count for no project.
 
-**Reproduce.** Add these commits to Project1, one at a time, with a dry run after each:
+**In another repository.** Use the [common setup](#common-setup), then decide:
 
-```bash
-echo "Doc change." >> packages/project1/src/README.md
-git commit -am "docs(Project1): edit the readme"         # no change
-echo "// lab" >> packages/project1/src/Lab.cs
-git commit -am "fix(Project1): a fix"                     # next patch
-echo "// lab" >> packages/project1/src/Lab.cs
-git commit -am "feat(Project1): a feature"                # next minor (highest bump wins)
-echo "// lab" >> packages/project1/src/Lab.cs
-git commit -am "feat(Project1)!: a breaking change"       # next major
-```
+-   **The commit convention.** Write release-relevant commits as Conventional Commits, and scope a commit that changes one project with that project's **exact** Nx name. A tool such as commitlint, with the Nx project names as the allowed scopes, enforces it. A lower-case or misspelled scope silently caps the bump at a patch.
+-   **The types.** `perf:` and `refactor:` give no bump by default. To change that, set `release.conventionalCommits.types` in `nx.json` (for example `"perf": { "semverBump": "patch" }`).
+-   **The shared files.** A file outside the project folders counts as a change to every project whose task inputs include it: the root files listed above, plus any file you add to `sharedGlobals` or to a target's `inputs`. Run `npx nx show projects --affected --files=<file>` to see which projects a file counts for.
 
-**Expected.** Proven in B3, starting from Project1 1.0.1: no change, then 1.0.2, 1.1.0 and 2.0.0. The real run released Project1 2.0.0 and flagged the breaking change with ⚠️ in its GitHub release.
+**Proven here** (B3): `docs(Project1):`, `fix(Project1):`, `feat(Project1):` then `feat(Project1)!:` gave Project1 no change, then 1.0.2, 1.1.0 and 2.0.0, starting from 1.0.1. Its GitHub release flags the breaking change with ⚠️.
 
 ### 4. Dependency cascade
 
 **How it works.**
 
--   **Who is released.** Nx finds dependents from the project graph, where `@nx/dotnet` turns each `ProjectReference` into an edge. With `release.version.updateDependents` at its default, `always`, a dependent is released whenever one of its dependencies is, even if its own code did not change.
+-   **Who is released.** Nx finds dependents from the project graph, built from the `ProjectReference` items. With `release.version.updateDependents` at its default, `always`, a dependent is released whenever one of its dependencies is, even if its own code did not change.
 -   **Bump size.** A dependent gets **one** bump, the highest of its reasons. Those reasons are "a dependency was bumped" (a patch), plus the commits that affect it. A commit in Project1 also affects Project2, so the commit scope matters:
 
-    | Commit in Project1 only | Project1 | Project2                      |
-    | ----------------------- | -------- | ----------------------------- |
+    | Commit in Project1 only | Project1 | Project2                         |
+    | ----------------------- | -------- | -------------------------------- |
     | `feat!:` (no scope)     | major    | **major**: same type as Project1 |
-    | `feat(Project1)!:`      | major    | **patch**: the cascade only   |
+    | `feat(Project1)!:`      | major    | **patch**: the cascade only      |
 
     Without a scope, Nx counts the commit fully for every project it affects, so dependents follow the dependency's bump type. That is the more conservative choice: with the scope, Project2 1.1.2 is a patch that requires Project1 2.0.0, so a consumer that also references Project1 1.x directly moves to a new major version.
 
--   **Declared version.** The workflow sets `LAB_VERSION_<Project>` for every package from its latest tag. `dotnet pack` turns each `ProjectReference` into a dependency on that version (`>=`). The workflow passes no `-p:Version`: that global property would flow into referenced projects, and give the dependency the dependent's version.
+-   **Declared version.** `dotnet pack` turns each `ProjectReference` into a dependency on the referenced project's version (`>=`), which `Directory.Build.props` reads from `LAB_VERSION_<Project>`.
 
-**Reproduce.**
+**In another repository.** Use the [common setup](#common-setup), and:
 
-```bash
-echo "// lab" >> packages/project1/src/Lab.cs
-git add packages/project1/src/Lab.cs && git commit -m "fix: change Project1 only" && git push
-```
+-   **Use `ProjectReference` between the packages**, not `PackageReference`: the project graph, and so the cascade, comes from it.
+-   **Never pass `-p:Version` to `dotnet build` or `dotnet pack`.** It is a global property: it flows into referenced projects, so the dependent would declare a dependency on its own version, which may not exist.
+-   **Set a version for every package**, not only the released ones: the workflow's "Read each package version from its latest tag" step does it from the tags reachable from the commit.
+-   **Choose the bump of dependents** with the commit scope (see the table above). To stop releasing dependents, set `release.version.updateDependents` to `never`; their next release then picks up the new dependency version.
 
-**Expected.**
-
--   Both packages get a patch release, and both are pushed. The new Project2 `.nuspec` depends on the new Project1 version.
--   Once the feed has indexed both packages (about four minutes), a consumer outside the repository, whose `nuget.config` points to `https://apiint.nugettest.org/v3/index.json`, gets the new Project1 through Project2:
-
-    ```bash
-    dotnet add package ZeDTK.ReleaseLab.Project2 --version <new Project2 version>
-    dotnet list package --include-transitive    # Project1 at its new version
-    ```
-
--   Proven in B2: Project1 1.0.1 and Project2 1.1.1 (depending on Project1 1.0.1), and the consumer resolved Project1 1.0.1. In B3, `feat(Project1)!:` gave Project1 2.0.0 and Project2 1.1.2. A `fix:` touching both projects gave Project1 2.0.1 and Project2 1.1.3: Project2's own change and the cascade gave one bump, not two.
+**Proven here** (B2, B3): a `fix:` in Project1 only released Project1 1.0.1 and Project2 1.1.1, which depends on Project1 1.0.1. A consumer app installing Project2 1.1.1 from the feed resolved Project1 1.0.1. `feat(Project1)!:` gave Project1 2.0.0 and Project2 1.1.2. A `fix:` touching both projects gave Project1 2.0.1 and Project2 1.1.3: one bump each, not two.
 
 ### 5. Safe experiments
 

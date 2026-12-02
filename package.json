@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "author": "Ze Dev ToolKit (ZeDTK)",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=26.0.0"
   },
   "scripts": {
     "build": "nx run-many --target=build --all",

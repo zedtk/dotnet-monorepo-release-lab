@@ -167,3 +167,5 @@ evaluated.xml
 
 .claude/worktrees
 .claude/settings.local.json
+.nx/migrate-runs
+.nx/self-healing

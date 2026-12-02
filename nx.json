@@ -74,6 +74,11 @@
       "tag": true,
       "tagMessage": "Release {version}"
     },
-    "releaseTagPattern": "{projectName}@v{version}"
+    "releaseTag": {
+      "pattern": "{projectName}@v{version}"
+    }
+  },
+  "affected": {
+    "legacy": true
   }
 }

@@ -13,8 +13,8 @@
   },
   "private": true,
   "devDependencies": {
-    "@nx/dotnet": "22.0.2",
-    "@nx/js": "22.0.2",
-    "nx": "22.0.2"
+    "@nx/dotnet": "24.1.0",
+    "@nx/js": "24.1.0",
+    "nx": "24.1.0"
   }
 }

@@ -1,1 +1,2 @@
 // B2: demonstrate the dependency cascade from Project1 to Project2.
+// B3: fix

@@ -27,7 +27,7 @@ These rules apply to every new package under `packages/`:
     git tag -a Project3@v1.0.0 -m "Baseline 1.0.0" && git push origin Project3@v1.0.0
     ```
 
-    `nx release` fails on a project that has no tag (`No git tags matching pattern "{projectName}@v{version}"`). `--first-release` fails too: it falls back to a version stored in a file, and the lab's version actions (`tools/nx-release/dotnet-version-actions.js`) have no such file.
+    `nx release` fails on a project that has no tag (`No git tags matching pattern "{projectName}@v{version}"`). `--first-release` fails too: it falls back to a version stored in a file, and the lab's version actions (`tools/nx-release/tag-only-version-actions.js`) have no such file.
 
 -   **Publish the baseline package**, if another package depends on it:
 
@@ -47,7 +47,7 @@ Every behavior below rests on this setup. To reproduce any of them in another .N
 
 1. **Make it an Nx workspace with the .NET plugin.** Install the `devDependencies` of [package.json](package.json) (`nx`, `@nx/dotnet` and `@nx/js`, at the same version), and add `"plugins": ["@nx/dotnet"]` to `nx.json`. `@nx/dotnet` turns each `.csproj` into an Nx project, and each `ProjectReference` into a dependency edge.
 2. **Name each Nx project like its `.csproj` file** (see [Adding a package](#adding-a-package)).
-3. **Copy [tools/nx-release/dotnet-version-actions.js](tools/nx-release/dotnet-version-actions.js).** Nx ships version actions only for `package.json` and Docker, and `@nx/dotnet` has none. The default ones fail on .NET projects (`Cannot find ... package.json`). These read and write no file: versions come from the tags. Do not put the file in a folder named `release`: the Visual Studio `.gitignore` ignores `[Rr]elease/`.
+3. **Copy [tools/nx-release/tag-only-version-actions.js](tools/nx-release/tag-only-version-actions.js).** Nx ships version actions only for `package.json` and Docker, and `@nx/dotnet` has none. The default ones fail on .NET projects (`Cannot find ... package.json`). These read and write no file: versions come from the tags. Nothing in them is .NET-specific, so they suit any project whose build injects the version. Do not put the file in a folder named `release`: the Visual Studio `.gitignore` ignores `[Rr]elease/`.
 4. **Add the `release` section of [nx.json](nx.json):**
 
     ```json
@@ -56,7 +56,7 @@ Every behavior below rests on this setup. To reproduce any of them in another .N
       "projectsRelationship": "independent",
       "version": {
         "conventionalCommits": true,
-        "versionActions": "./tools/nx-release/dotnet-version-actions.js"
+        "versionActions": "./tools/nx-release/tag-only-version-actions.js"
       },
       "changelog": { "projectChangelogs": { "createRelease": "github", "file": false } },
       "git": { "commit": false, "tag": true, "tagMessage": "Release {version}" },

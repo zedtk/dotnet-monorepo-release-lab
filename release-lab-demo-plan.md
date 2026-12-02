@@ -153,12 +153,13 @@ Nx attributes a commit to a package from the files it changes, using the same lo
 ### B1. Independent versions (behavior 1)
 
 -   [ ] `feat:` commit touching only Project2.
--   [ ] Dry run: Project2 1.0.0 → **1.1.0**; Project1 unchanged.
+-   [x] Dry run: Project2 1.0.0 → **1.1.0**; Project1 unchanged.
 -   [ ] Real run:
     -   exactly one new tag, `Project2@v1.1.0`
     -   one new GitHub release
     -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
     -   the NuGet login step succeeded: record the audience and `user` that worked (A7's **to verify** points)
+-   **Attempted 2026-12-02 (run 46899490363):** the NuGet login failed before `nx release` with HTTP 400: `The organization 'zedtk' does not have a confirmed email address.` No tag or GitHub release was created, and no package was pushed. The attempted login used audience `https://int.nugettest.org` and user `GuyLescalier`; they are not yet verified as working.
 -   [ ] Check that the `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0.
 -   **If a real run fails after `nx release`** (at build, pack or push), it has already created and pushed tags and GitHub releases. **Tags-first is the chosen order:** a failure may leave tags without packages, never packages without tags. Recovery uses publish-only mode: run the command the failed job writes to its summary, `gh workflow run release.yml -f dry-run=false -f publish-tags="<tags>"`, which builds the tagged commit and pushes those packages (B7). Do not delete the tags. If the tagged commit itself cannot be built, fix it in a new commit and release again: versions move forward.
 
@@ -243,7 +244,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | Experiment         | Workflow run | Tags created | Packages pushed | `.nuspec` dependency of Project2 | Matches expectation? |
 | ------------------ | ------------ | ------------ | --------------- | -------------------------------- | -------------------- |
 | A9                 | [46867207937](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46867207937) (dry run) | none | none | n/a | yes |
-| B1                 |              |              |                 |                                  |                      |
+| B1                 | [46899490363](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46899490363) (real run; NuGet login failed) | none | none | n/a | dry run yes; real run blocked before release |
 | B2                 |              |              |                 |                                  |                      |
 | B3 (major)         |              |              |                 |                                  |                      |
 | B3 (both projects) |              |              |                 |                                  |                      |

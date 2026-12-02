@@ -1,6 +1,6 @@
 <Project>
     <PropertyGroup>
-        <!-- Common build properties -->
+        <!-- Common build properties, shared by every project -->
         <TargetFramework>net11.0</TargetFramework>
         <LangVersion>latest</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>

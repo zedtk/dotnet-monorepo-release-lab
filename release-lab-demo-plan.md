@@ -207,13 +207,14 @@ The same commits without a scope gave the same Project1 versions, but Project2 f
 
 ### B4. No version stored in files (behavior 2)
 
--   [ ] `git grep -n "<Version>" -- packages/` returns nothing, and no `version.json` or similar file exists.
--   [ ] After any real run: `git log origin/main -1` shows no commit created by the workflow, and the workflow log shows no file change.
--   [ ] Tag as the source of truth:
-    1. Create `Project1@v3.0.0` by hand on the current `HEAD` and push it.
-    2. Make a `fix:` commit in Project1.
-    3. Dry run: Project1 **3.0.1**, even though nothing else in the repo knows about 3.0.0.
-    4. Real run: the `.nupkg` is version 3.0.1.
+-   [x] `git grep -n "<Version>" -- packages/` returns nothing, and no `version.json` or similar file exists. **Passed:** no match under `packages/`; no tracked `version.json`, `VERSION`, `GitVersion.yml`, `.nuspec` or `Directory.Build.targets`; the only `version` field is the private root `package.json` (`0.0.0`, the Nx workspace). The only version setting is the `<Version Condition=...>$(LabTagVersion)</Version>` of `Directory.Build.props`, which reads the environment.
+-   [x] After any real run: `git log origin/main -1` shows no commit created by the workflow, and the workflow log shows no file change. **Passed** for the five real runs so far (46900166577, 46905105090, 46913500833, 46913872521, 46924669003): `git rev-list --count --author=github-actions origin/main` is 0, `origin/main` stays on the last human commit, and every `nx release` step logs `No files changed as a result of running versioning`. The publish-only run (46902204753) does not run `nx release`.
+-   [x] Tag as the source of truth:
+    1. Create `Project1@v3.0.0` by hand on the current `HEAD` and push it. Annotated, on `82eff32`; `git grep "3.0.0"` in the tree finds nothing.
+    2. Make a `fix:` commit in Project1. `245ef7b`, `fix(Project1):`.
+    3. Dry run: Project1 **3.0.1**, even though nothing else in the repo knows about 3.0.0. **Passed:** "Resolved the current version as 3.0.0 from git tag", then 3.0.1; Project2 1.1.3 → 1.1.4 (cascade).
+    4. Real run: the `.nupkg` is version 3.0.1. **Passed** ([46924669003](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46924669003)): `ZeDTK.ReleaseLab.Project1.3.0.1.nupkg`, assembly version 3.0.1.0, product version `3.0.1+245ef7b…`; Project2 1.1.4 depends on Project1 3.0.1.
+-   Note: 3.0.0 itself has no package. Had Project2 been released alone between the hand-made tag and Project1's next release, it would have declared Project1 3.0.0, which is not on the feed. A hand-made tag needs publishing like a baseline (README, behavior 2).
 
 ### B5. Safe experiments (behavior 5)
 
@@ -249,7 +250,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 
 ## C. Document
 
--   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1, 3 and 4 (from B1 to B3); behaviors 2 and 5 wait for B4 and B5.
+-   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 4 (from B1 to B4); behavior 5 waits for B5.
 -   [ ] Tick the A items in this plan as they land, and fill in the evidence log after each run.
 -   [ ] Record the points marked **to verify** and **to observe**, with what actually happened.
 
@@ -266,6 +267,6 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | B7 (retry)         |              |              |                 |                                  |                      |
 | B7 (second retry)  |              |              |                 |                                  |                      |
 | B3 (root file)     | none (local dry run) | none | none | n/a | observed: root file counts for every project; `chore:` gives no bump |
-| B4                 |              |              |                 |                                  |                      |
+| B4                 | [46924669003](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46924669003) | `Project1@v3.0.1`, `Project2@v1.1.4` (plus `Project1@v3.0.0` by hand) | `ZeDTK.ReleaseLab.Project1` 3.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.4 | `ZeDTK.ReleaseLab.Project1` 3.0.1 | yes |
 | B5 (replay)        |              |              |                 |                                  |                      |
 | B6                 |              |              |                 |                                  |                      |

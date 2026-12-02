@@ -98,7 +98,26 @@ To check the setup, run `git fetch --tags origin`, then `npx nx release --skip-p
 
 ### 2. No version stored in files
 
-_Not proven yet._
+**How it works.**
+
+-   **No file holds a package version.** The `.csproj` files have no `<Version>`, and there is no version file. The only version setting is in `Directory.Build.props`, and it reads the version from the environment (`LAB_VERSION_<Project>`). Without that variable, a local build falls back to the SDK default, 1.0.0.
+-   **The tag is the current version.** Nx resolves each project's current version from its latest `{projectName}@v{version}` tag, and computes the next one from the commits since that tag. The [tag-only version actions](tools/nx-release/tag-only-version-actions.js) read no manifest.
+-   **A release writes no file.** The version actions write nothing, so Nx logs `No files changed as a result of running versioning`. `release.git.commit` is `false`, so there is no release commit: a release adds only tags and GitHub releases.
+-   **The build reads the tag.** The workflow resolves each project's latest tag reachable from the commit (`git describe --tags --match "<Project>@v*" --abbrev=0`), and sets `LAB_VERSION_<Project>`. MSBuild derives the package version, `AssemblyVersion` and `FileVersion` from it. SourceLink appends the commit SHA to `InformationalVersion` (`3.0.1+245ef7b…`).
+
+**In another repository.** Use the [common setup](#common-setup), and:
+
+-   **Remove every stored version**: `<Version>`, `<VersionPrefix>` and `<PackageVersion>` (the property, not the Central Package Management item) in the projects and `Directory.Build.*` files, plus any version file. Keep only the environment-based `<Version>`.
+-   **Keep `release.git.commit` at `false`**, with version actions that write no file. With Nx's JS version actions, `nx release` would write versions into `package.json` files and commit them.
+-   **Check out the full history and the tags** in CI (`fetch-depth: 0`): both Nx and `git describe` need them. Before a local dry run, run `git fetch --tags`.
+-   **To set a version by hand**, push an annotated `<Project>@v<version>` tag: there is no file to edit. The next release continues from it. That tag has no package, so publish it like a baseline (`-f publish-tags=...`) if a dependent may be released before the next release of the package. Otherwise, the dependent declares a version that is not on the feed.
+-   **Avoid version tools that work between tags**, such as MinVer: on a commit after a tag, it gives a pre-release whose height counts every commit, not only those touching the project.
+
+**Proven here** (B4):
+
+-   No `<Version>` under `packages/`, and no version file in the repository.
+-   No workflow commit on `main` after five real runs, each logging `No files changed as a result of running versioning`.
+-   A hand-made `Project1@v3.0.0` tag, followed by a `fix(Project1):` commit, gave Project1 3.0.1. Its package is version 3.0.1, with assembly version 3.0.1.0, and Project2 1.1.4 depends on it.
 
 ### 3. Commit messages decide the bump
 

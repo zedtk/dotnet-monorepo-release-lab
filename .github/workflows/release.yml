@@ -10,7 +10,6 @@ on:
         default: true
 
 env:
-  DOTNET_VERSION: "9.0.x"
   # The lab only ever publishes to the NuGet test gallery, never to nuget.org.
   NUGET_SOURCE: https://apiint.nugettest.org/v3/index.json
 
@@ -30,7 +29,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          global-json-file: global.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -63,7 +62,7 @@ jobs:
 
       - name: Build with version
         if: ${{ inputs.dry-run == false }}
-        run: dotnet build DotnetMonorepoReleaseLab.sln -p:Version=${{ steps.version.outputs.version }} --no-restore
+        run: dotnet build DotnetMonorepoReleaseLab.sln -c Release -p:Version=${{ steps.version.outputs.version }} --no-restore
 
       - name: Pack with version
         if: ${{ inputs.dry-run == false }}

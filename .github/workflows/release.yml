@@ -49,6 +49,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      # Remember the tags already on HEAD, so that only the tags created by this run count as released.
+      - name: Record existing tags on HEAD
+        run: git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-before.txt"
+
       - name: Create release and tags
         run: |
           if [ "${{ inputs.dry-run }}" = "true" ]; then
@@ -74,17 +78,24 @@ jobs:
         if: ${{ inputs.dry-run == false }}
         run: dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
 
-      - name: Pack
+      - name: Pack the packages released in this run
         if: ${{ inputs.dry-run == false }}
+        id: pack
         run: |
-          for project in packages/*/src/*.csproj; do
-            dotnet pack "$project" --no-build -c Release
+          git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after.txt"
+          mkdir -p artifacts
+          for tag in $(comm -13 "$RUNNER_TEMP/tags-before.txt" "$RUNNER_TEMP/tags-after.txt"); do
+            project="${tag%@v*}"
+            echo "Packing ${project} for tag ${tag}"
+            dotnet pack "packages/$(echo "${project}" | tr '[:upper:]' '[:lower:]')/src/${project}.csproj" --no-build -c Release -o artifacts
           done
+          count=$(find artifacts -name '*.nupkg' | wc -l)
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
+          echo "${count} package(s) to push"
 
-      - name: Publish to NuGet
-        if: ${{ inputs.dry-run == false }}
+      - name: Publish to the NuGet test gallery
+        if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}
         run: |
-          dotnet nuget push "packages/**/bin/Release/*.nupkg" \
+          dotnet nuget push "artifacts/*.nupkg" \
             --api-key ${{ secrets.NUGET_API_KEY }} \
-            --source ${{ env.NUGET_SOURCE }} \
-            --skip-duplicate
+            --source "$NUGET_SOURCE"

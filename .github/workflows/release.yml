@@ -8,6 +8,16 @@ on:
         required: false
         type: boolean
         default: true
+      publish-tags:
+        description: "Publish these existing release tags (space-separated) without running nx release"
+        required: false
+        type: string
+        default: ""
+      fail-before-push:
+        description: "Lab only: fail right after nx release, to simulate a failed publish"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -29,6 +39,45 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Publish-only mode: finish a release whose tags exist but whose packages were not pushed.
+      # Build at the tagged commit, so the packages match what the tags point to.
+      - name: Check the tags to publish and check out their commit
+        if: ${{ inputs.publish-tags != '' }}
+        env:
+          PUBLISH_TAGS: ${{ inputs.publish-tags }}
+        run: |
+          read -ra tags <<< "$PUBLISH_TAGS"
+          if [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::publish-tags is blank"
+            exit 1
+          fi
+          missing=()
+          declare -A commits=()
+          for tag in "${tags[@]}"; do
+            if [[ "$tag" != *@v* ]]; then
+              echo "::error::${tag} is not a release tag (expected <Project>@v<version>)"
+              exit 1
+            fi
+            if commit=$(git rev-parse -q --verify "refs/tags/${tag}^{commit}"); then
+              commits["$commit"]+=" ${tag}"
+            else
+              missing+=("$tag")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::These tags do not exist: ${missing[*]}"
+            exit 1
+          fi
+          if [ "${#commits[@]}" -ne 1 ]; then
+            for commit in "${!commits[@]}"; do echo "${commit}:${commits[$commit]}"; done
+            echo "::error::The tags point to ${#commits[@]} different commits; publish the tags of one commit per run"
+            exit 1
+          fi
+          commit="${!commits[*]}"
+          git checkout --detach "$commit"
+          printf '%s\n' "${tags[@]}" | sort -u > "$RUNNER_TEMP/released-tags.txt"
+          echo "Publishing from ${commit}: ${tags[*]}"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -55,12 +104,13 @@ jobs:
 
       # Remember the tags already on HEAD, so that only the tags created by this run count as released.
       - name: Record existing tags on HEAD
+        if: ${{ inputs.publish-tags == '' }}
         run: git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-before.txt"
 
       # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour, enough for the rest of the job.
       # Logging in before nx release means a login failure stops the run before any tag or GitHub release exists.
       - name: NuGet login (OIDC to temporary API key)
-        if: ${{ inputs.dry-run == false }}
+        if: ${{ inputs.dry-run == false && inputs.publish-tags == '' }}
         id: nuget-login
         uses: NuGet/login@v1
         with:
@@ -69,6 +119,7 @@ jobs:
           audience: https://int.nugettest.org
 
       - name: Create release and tags
+        if: ${{ inputs.publish-tags == '' }}
         run: |
           if [ "${{ inputs.dry-run }}" = "true" ]; then
             npx nx release --skip-publish --dry-run
@@ -78,41 +129,123 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Each package is versioned from its own latest tag (read by Directory.Build.props).
+      # Lab only: leave the tags and GitHub releases without packages, as a failed build, pack or push would.
+      - name: Simulate a failed publish
+        if: ${{ inputs.publish-tags == '' && inputs.fail-before-push }}
+        run: |
+          echo "::error::fail-before-push is set: stopping right after nx release"
+          exit 1
+
+      - name: List the tags created by this run
+        if: ${{ inputs.dry-run == false && inputs.publish-tags == '' }}
+        run: |
+          git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after.txt"
+          comm -13 "$RUNNER_TEMP/tags-before.txt" "$RUNNER_TEMP/tags-after.txt" > "$RUNNER_TEMP/released-tags.txt"
+
+      # Each package is versioned from its own latest tag reachable from the checked-out commit (read by
+      # Directory.Build.props), whether or not it is released in this run: dependents must point to it.
       # No -p:Version: as a global property it would flow into referenced projects too.
       - name: Read each package version from its latest tag
-        if: ${{ inputs.dry-run == false }}
+        if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         run: |
-          for p in Project1 Project2; do
+          for p in $(git tag --merged HEAD -l '*@v*' | sed 's/@v.*//' | sort -u); do
             v=$(git describe --tags --match "${p}@v*" --abbrev=0 | sed "s/^${p}@v//")
             echo "LAB_VERSION_${p}=${v}" >> "$GITHUB_ENV"
             echo "${p}: ${v}"
           done
 
       - name: Build
-        if: ${{ inputs.dry-run == false }}
+        if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         run: dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
 
-      - name: Pack the packages released in this run
-        if: ${{ inputs.dry-run == false }}
+      # The Nx project name must equal the .csproj file name (see the README's "Adding a package").
+      - name: Pack the packages of the released tags
+        if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         id: pack
         run: |
-          git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after.txt"
           mkdir -p artifacts
-          for tag in $(comm -13 "$RUNNER_TEMP/tags-before.txt" "$RUNNER_TEMP/tags-after.txt"); do
+          while read -r tag; do
+            [ -n "$tag" ] || continue
             project="${tag%@v*}"
-            echo "Packing ${project} for tag ${tag}"
-            dotnet pack "packages/$(echo "${project}" | tr '[:upper:]' '[:lower:]')/src/${project}.csproj" --no-build -c Release -o artifacts
-          done
+            version="${tag#*@v}"
+            var="LAB_VERSION_${project}"
+            if [ "${!var}" != "$version" ]; then
+              echo "::error::${tag} is not the latest ${project} tag at this commit (found ${!var:-none})"
+              exit 1
+            fi
+            csproj=$(git ls-files "packages/**/${project}.csproj")
+            if [ "$(printf '%s\n' "$csproj" | grep -c .)" -ne 1 ]; then
+              echo "::error::Expected one ${project}.csproj under packages/, found: ${csproj:-none}"
+              exit 1
+            fi
+            echo "Packing ${project} ${version} from ${csproj}"
+            dotnet pack "$csproj" --no-build -c Release -o artifacts
+          done < "$RUNNER_TEMP/released-tags.txt"
           count=$(find artifacts -name '*.nupkg' | wc -l)
           echo "count=${count}" >> "$GITHUB_OUTPUT"
           echo "${count} package(s) to push"
 
+      - name: Upload the packages (publish-only dry run)
+        if: ${{ inputs.dry-run && inputs.publish-tags != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/
+          if-no-files-found: error
+
+      # In publish-only mode nx release does not run, so the login happens here, just before the push.
+      - name: NuGet login (publish-only mode)
+        if: ${{ inputs.dry-run == false && inputs.publish-tags != '' && steps.pack.outputs.count != '0' }}
+        id: nuget-login-publish
+        uses: NuGet/login@v1
+        with:
+          user: GuyLescalier
+          token-service-url: https://int.nugettest.org/api/v2/token
+          audience: https://int.nugettest.org
+
+      # --skip-duplicate only in publish-only mode, so a retry can finish a partial push.
+      # In normal mode a version already on the feed must still fail.
       - name: Publish to the NuGet test gallery
         if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}
         env:
-          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY || steps.nuget-login-publish.outputs.NUGET_API_KEY }}
+          SKIP_DUPLICATE: ${{ inputs.publish-tags != '' }}
         run: |
+          extra=()
+          if [ "$SKIP_DUPLICATE" = "true" ]; then extra=(--skip-duplicate); fi
           dotnet nuget push "artifacts/*.nupkg" \
             --api-key "$NUGET_API_KEY" \
-            --source "$NUGET_SOURCE"
+            --source "$NUGET_SOURCE" \
+            "${extra[@]}"
+
+      # Tags-first order: a failure after nx release leaves tags and GitHub releases without packages.
+      # Only tags that reached GitHub can be published by a retry.
+      - name: Explain how to finish the publish
+        if: ${{ failure() && inputs.publish-tags == '' }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/tags-before.txt" ]; then
+            echo "The run failed before nx release: no tag was created. Fix the cause and run the release again." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          pushed=()
+          for tag in $(git tag --points-at HEAD | sort | comm -13 "$RUNNER_TEMP/tags-before.txt" -); do
+            if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+              pushed+=("$tag")
+            fi
+          done
+          if [ "${#pushed[@]}" -eq 0 ]; then
+            echo "No tag of this run reached GitHub. Fix the cause and run the release again." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### Release failed after tagging"
+            echo
+            echo "These tags and their GitHub releases exist, but their packages may not be on the feed:"
+            for tag in "${pushed[@]}"; do echo "- \`${tag}\`"; done
+            echo
+            echo "To finish the publish:"
+            echo
+            echo '```bash'
+            echo "gh workflow run release.yml -f dry-run=false -f publish-tags=\"${pushed[*]}\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

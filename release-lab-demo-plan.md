@@ -126,6 +126,12 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
     git push origin --tags
     ```
 
+-   [x] **Found after B1:** the baseline tags had no packages on the feed, so Project2 1.1.0 declared a dependency on Project1 1.0.0, which did not exist there. Published Project1 1.0.0 with publish-only mode on 2026-12-02 ([run 46902204753](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46902204753)): built at 093a1f6, packed and pushed only Project1 1.0.0, no new tag or GitHub release. Project2 1.0.0 is not published: nothing depends on it.
+
+    ```bash
+    gh workflow run release.yml -f dry-run=false -f publish-tags="Project1@v1.0.0"
+    ```
+
 -   The baseline is 1.0.0 rather than 0.0.0 so that a breaking change has to give a major bump. How Nx treats breaking changes below 1.0.0 is **to verify**, and is out of scope here.
 
 ### A9. Smoke test
@@ -161,7 +167,7 @@ Nx attributes a commit to a package from the files it changes, using the same lo
     -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
     -   NuGet login succeeded with audience `https://int.nugettest.org` and user `GuyLescalier`
 -   **Initial attempt (run 46899490363):** NuGet login failed before `nx release` with HTTP 400 because organization `zedtk` did not have a confirmed email address. After the organization email was confirmed, the retry succeeded.
--   [x] The `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0. Verified from a local pack of the tagged source; its dependency is `ZeDTK.ReleaseLab.Project1` version `1.0.0`.
+-   [x] The `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0. Verified from a local pack of the tagged source; its dependency is `ZeDTK.ReleaseLab.Project1` version `1.0.0`. That version was not on the feed until it was published afterwards (see A8).
 -   **If a real run fails after `nx release`** (at build, pack or push), it has already created and pushed tags and GitHub releases. **Tags-first is the chosen order:** a failure may leave tags without packages, never packages without tags. Recovery uses publish-only mode: run the command the failed job writes to its summary, `gh workflow run release.yml -f dry-run=false -f publish-tags="<tags>"`, which builds the tagged commit and pushes those packages (B7). Do not delete the tags. If the tagged commit itself cannot be built, fix it in a new commit and release again: versions move forward.
 
 ### B2. Dependency cascade (behavior 4)

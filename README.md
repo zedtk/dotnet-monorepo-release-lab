@@ -29,6 +29,14 @@ Two rules apply to every new package under `packages/`:
 
     `nx release` fails on a project that has no tag (`No git tags matching pattern "{projectName}@v{version}"`). `--first-release` fails too: it falls back to a version stored in a file, and the lab's version actions (`tools/nx-release/dotnet-version-actions.js`) have no such file.
 
+-   **Publish the baseline package**, if another package depends on it:
+
+    ```bash
+    gh workflow run release.yml -f dry-run=false -f publish-tags="Project3@v1.0.0"
+    ```
+
+    A package that is not released in a run keeps the version of its latest tag, and its dependents declare that version. If the baseline was never pushed, a dependent released later points to a package that is not on the feed, and consumers cannot restore it.
+
 ## How each behavior is handled, and how to reproduce it
 
 Each chapter is written once its behavior has been proven in this repository: how it works, then the commands to reproduce it and the expected result.

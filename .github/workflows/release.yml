@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      id-token: write # GitHub OIDC token for NuGet Trusted Publishing
 
     steps:
       - uses: actions/checkout@v5
@@ -93,9 +94,21 @@ jobs:
           echo "count=${count}" >> "$GITHUB_OUTPUT"
           echo "${count} package(s) to push"
 
+      # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour. Keep this right before the push.
+      - name: NuGet login (OIDC to temporary API key)
+        if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: GuyLescalier
+          token-service-url: https://int.nugettest.org/api/v2/token
+          audience: https://int.nugettest.org
+
       - name: Publish to the NuGet test gallery
         if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           dotnet nuget push "artifacts/*.nupkg" \
-            --api-key ${{ secrets.NUGET_API_KEY }} \
+            --api-key "$NUGET_API_KEY" \
             --source "$NUGET_SOURCE"

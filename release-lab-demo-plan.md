@@ -18,28 +18,28 @@ Do these before creating the baseline tags (A8), so these commits never count as
 
 ### A1. Fix the Nx base branch
 
--   [ ] Set `defaultBase` to `"main"` in `nx.json` (it says `"master"`, a branch that doesn't exist here, so `nx affected` has nothing to compare against).
+-   [x] Set `defaultBase` to `"main"` in `nx.json` (it said `"master"`, a branch that doesn't exist here, so `nx affected` had nothing to compare against). Done in b165f21; `nx show projects --affected --base=main` now runs.
 
 ### A2. Build and pack in the same configuration, with the right SDK
 
--   [ ] In `release.yml`, install the SDK from `global.json` (`actions/setup-dotnet` with `global-json-file: global.json`) instead of `DOTNET_VERSION: 9.0.x`, which `global.json` (8.0.x, `rollForward: latestMinor`) rejects.
--   [ ] Build with `-c Release`, so that `dotnet pack --no-build -c Release` finds the build output.
+-   [x] In `release.yml`, install the SDK from `global.json` (`actions/setup-dotnet` with `global-json-file: global.json`) instead of `DOTNET_VERSION: 9.0.x`, which `global.json` (8.0.x, `rollForward: latestMinor`) rejects. `setup-dotnet` honours `latestMinor`, so the runner gets the newest 8.0 SDK. Nx's MSBuild analyzer targets `net8.0` with `rollForward: LatestMajor`, so no extra LTS SDK is needed. Done in 10ce881.
+-   [x] Build with `-c Release`, so that `dotnet pack --no-build -c Release` finds the build output. Done in 10ce881.
 
 ### A3. Give the runner a git identity
 
--   [ ] Add a step before `nx release` that sets `user.name` and `user.email` (for example `github-actions[bot]` and `41898282+github-actions[bot]@users.noreply.github.com`).
+-   [x] Add a step before `nx release` that sets `user.name` and `user.email` (`github-actions[bot]` and `41898282+github-actions[bot]@users.noreply.github.com`). Done in e7c5fe8.
 -   **To verify:** `tagMessage` makes Nx create annotated tags, and `git tag -a` needs an identity. Without this step, the first real run should fail at tagging.
 
 ### A4. Push the tags and create the GitHub releases
 
--   [ ] Make the tags created by `nx release` reach the remote. Either set `"push": true` under `release.git` in `nx.json`, or add a `git push origin --tags` step right after `nx release`.
--   **To verify:** whether Nx creates the GitHub releases correctly when the tags are not yet on the remote. Check it on the first real run (B1), and move the push before release creation if needed.
+-   [x] No change needed. When a changelog has `createRelease` set, the `nx release` command already runs `git push --follow-tags --no-verify --atomic` **before** it creates the GitHub releases (`node_modules/nx/src/command-line/release/release.js`, the `shouldPush` block). A `git push origin --tags` step after `nx release` would come too late: GitHub would already have created the tags, as lightweight tags, while creating the releases.
+-   **To verify** on the first real run (B1): the new tag is on the remote as an annotated tag (`git ls-remote --tags origin` lists a `^{}` line for it), and the GitHub release points to it.
 
 ### A5. Give each package its own version at pack time
 
 Each project must be packed with the version of **its own latest tag**, whether or not it is released in this run. For a project released in the run, that is the tag just created. For a project not released, it is the version already on the feed, which is what dependents must point to.
 
--   [ ] In `release.yml`, after `nx release`, compute one environment variable per packable project from its latest tag:
+-   [x] In `release.yml`, after `nx release`, compute one environment variable per packable project from its latest tag:
 
     ```bash
     for p in Project1 Project2; do
@@ -48,7 +48,7 @@ Each project must be packed with the version of **its own latest tag**, whether 
     done
     ```
 
--   [ ] In `Directory.Build.props`, read it at evaluation time:
+-   [x] In `Directory.Build.props`, read it at evaluation time:
 
     ```xml
     <PropertyGroup>
@@ -57,8 +57,8 @@ Each project must be packed with the version of **its own latest tag**, whether 
     </PropertyGroup>
     ```
 
--   [ ] Remove the "Get version from latest tag" step and every `-p:Version` from `release.yml`. A `-p:Version` is a global property: it flows into referenced projects, so Project2's package would declare a Project1 version that doesn't exist.
--   [ ] Check locally before committing:
+-   [x] Remove the "Get version from latest tag" step and every `-p:Version` from `release.yml`. A `-p:Version` is a global property: it flows into referenced projects, so Project2's package would declare a Project1 version that doesn't exist. Done in 2dee69f, with the two items above.
+-   [x] Check locally before committing:
 
     ```bash
     LAB_VERSION_Project1=9.9.9 LAB_VERSION_Project2=8.8.8 dotnet pack -c Release -o tmp/version-check
@@ -67,13 +67,15 @@ Each project must be packed with the version of **its own latest tag**, whether 
     ```
 
 -   **Why not MinVer:** on a commit after a tag, MinVer produces a pre-release (1.0.0 becomes 1.0.1-alpha.0.N), and its height counts every commit, not only those touching the project. When only Project2 is released, Project2's package would depend on a Project1 pre-release that was never published.
--   **To verify:** that `System.Environment.GetEnvironmentVariable` is accepted as an MSBuild property function on the SDK in use. The local check above confirms it.
+-   **To verify:** that `System.Environment.GetEnvironmentVariable` is accepted as an MSBuild property function on the SDK in use. **Verified** on SDK 8.0.428 (2026-12-02): the local check produced `ZeDTK.ReleaseLab.Project1.9.9.9.nupkg` and `ZeDTK.ReleaseLab.Project2.8.8.8.nupkg`, and Project2's `.nuspec` declares `<dependency id="ZeDTK.ReleaseLab.Project1" version="9.9.9" />` (that is, >= 9.9.9). Without the variables, packages fall back to 1.0.0.
 -   The project names in the loop must match the Nx names reported in task 6; `$(MSBuildProjectName)` is the `.csproj` file name.
 
 ### A6. Pack and push only the packages released in the run
 
--   [ ] Replace "pack every project under `packages/`" with "pack the projects tagged on `HEAD`". List them with `git tag --points-at HEAD`, then map each `Project@vX.Y.Z` to its `.csproj`. Dependents bumped by the cascade are tagged too, so they are included.
--   [ ] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently.
+-   [x] Replace "pack every project under `packages/`" with "pack the projects tagged by this run", then map each `Project@vX.Y.Z` to `packages/<project in lower case>/src/<Project>.csproj`. Dependents bumped by the cascade are tagged too, so they are included. Done in dc21701.
+    -   Not simply "the tags on `HEAD`": after a run with no new commit (B6), `HEAD` still carries the previous run's tags, and their versions would be pushed again. The workflow saves `git tag --points-at HEAD` before `nx release` and packs only the tags added after it (`comm -13`).
+    -   When nothing was tagged, the login and push steps are skipped.
+-   [x] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently. Done in dc21701.
 
 ### A7. Publish with Trusted Publishing, without a stored API key
 
@@ -84,7 +86,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
     -   Publisher: GitHub Actions. Repository owner `zedtk` (GitHub ID 84019510), repository `dotnet-monorepo-release-lab` (GitHub ID 1479439175), workflow `release.yml`, no environment.
     -   Scope: **Push new packages and package versions** (neither package exists on the feed yet, so the first push creates them), glob `ZeDTK.ReleaseLab.*`.
     -   The policy is bound to the GitHub IDs, so a repository deleted and recreated under the same name would not match.
--   [ ] In `release.yml`:
+-   [x] In `release.yml` (done in 14b2654; the login and push steps run only when this run packed something):
 
     -   Add `id-token: write` to the `release` job's `permissions`.
     -   Right before the push step, add the login step:
@@ -102,7 +104,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
 
     -   In the push step (the one A6 changes), use `--api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}` instead of `secrets.NUGET_API_KEY`.
 
--   [ ] Do not create a `NUGET_API_KEY` secret: `gh secret list --repo zedtk/dotnet-monorepo-release-lab` stays empty.
+-   [x] Do not create a `NUGET_API_KEY` secret: `gh secret list --repo zedtk/dotnet-monorepo-release-lab` stays empty, and `release.yml` no longer references `secrets.NUGET_API_KEY`.
 -   Keep the login step right before the push: the temporary key lasts one hour, and each OIDC token gets a single key.
 -   **To verify** on the first real run (B1):
     -   The OIDC audience the test gallery expects. `https://int.nugettest.org` is a guess: the gallery checks the token against its own configuration, which is not published. A wrong value fails at the login step, before any push.

@@ -11,7 +11,8 @@ on:
 
 env:
   DOTNET_VERSION: "9.0.x"
-  NUGET_SOURCE: https://api.nuget.org/v3/index.json
+  # The lab only ever publishes to the NuGet test gallery, never to nuget.org.
+  NUGET_SOURCE: https://apiint.nugettest.org/v3/index.json
 
 jobs:
   release:

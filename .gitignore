@@ -169,3 +169,8 @@ FodyWeavers.xsd
 
 ## MSBuild preprocessed output
 evaluated.xml
+
+.nx/polygraph
+
+.claude/worktrees
+.claude/settings.local.json

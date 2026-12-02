@@ -1,70 +1,41 @@
-# Seedwork .NET
+# dotnet-monorepo-release-lab
 
-[![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Nx](https://img.shields.io/badge/Nx-22.0-143055?logo=nx)](https://nx.dev/)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+A lab repository for **automated, independent semantic versioning and NuGet publishing of several .NET packages living in one repository**.
 
-Domain-Driven Design building blocks for .NET managed with Nx.
+> **Not real packages.** The libraries in `packages/` (`Project1`, `Project2`, …) are placeholders. Nothing is published to nuget.org: packages only go to the NuGet test gallery (int.nugettest.org). Tags and releases here are disposable.
 
-**Maintained by [Ze Dev ToolKit (ZeDTK)](https://github.com/zedtk)**
+## Purpose
 
-**Target Framework:** .NET 8.0 | **SDK:** .NET 9.0
+A repository that ships several NuGet packages has to handle five behaviors that a single-package repository never meets:
 
-## 🚀 Quick Start
+1. **Independent versions.** A package gets a new version only when its own code changed. The other packages keep theirs.
+2. **No version stored in files.** A package's current version is its latest git tag. The next one is computed from the commit messages since that tag. Nobody bumps a version by hand, and no version file is committed.
+3. **Commit messages decide the bump.** [Conventional Commits](https://www.conventionalcommits.org/) types map to patch, minor and major bumps.
+4. **Dependency cascade.** When a package is released, the packages that depend on it are released too, and their `.nuspec` declares the new version of the dependency.
+5. **Safe experiments.** Real releases (tags, GitHub releases, package pushes) can run without ever reaching nuget.org, and can be undone.
 
-```bash
-# Install dependencies
-npm install
+The placeholder packages are named generically so that nothing ties the lab to a real library. `Project1` has no dependency, and `Project2` depends on `Project1`.
 
-# Build all projects
-npm run build
+## How each behavior is handled, and how to reproduce it
 
-# Run tests
-npm run test
+Each chapter is written once its behavior has been proven in this repository: how it works, then the commands to reproduce it and the expected result.
 
-# Create a release
-npm run release
-```
+### 1. Independent versions
 
-## 📦 Packages
+_Not proven yet._
 
-- **ZeDTK.Seedwork.Core** - Base entity and DDD patterns
-- **ZeDTK.Seedwork.Domain** - Aggregate roots and value objects
+### 2. No version stored in files
 
-## 🏗️ Adding a New Library
+_Not proven yet._
 
-```bash
-# Create the library and tests
-dotnet new classlib -n Seedwork.NewLib -o packages/newlib/src -f net8.0
-dotnet new xunit -n Seedwork.NewLib.Tests -o packages/newlib/test -f net8.0
+### 3. Commit messages decide the bump
 
-# Add reference and to solution
-cd packages/newlib/test && dotnet add reference ../src/Seedwork.NewLib.csproj
-cd ../../.. && dotnet sln add packages/newlib/src/Seedwork.NewLib.csproj
-dotnet sln add packages/newlib/test/Seedwork.NewLib.Tests.csproj
-```
+_Not proven yet._
 
-Configure NuGet metadata in the `.csproj` file, then the `@nx/dotnet` plugin will auto-detect it.
+### 4. Dependency cascade
 
-## 🏷️ Versioning
+_Not proven yet._
 
-Uses `nx release` with conventional commits:
+### 5. Safe experiments
 
-- `feat:` → minor version (0.1.0 → 0.2.0)
-- `fix:` → patch (0.1.0 → 0.1.1)
-- `BREAKING CHANGE:` → major (0.1.0 → 1.0.0)
-
-Each package has independent versioning with tags like `Seedwork.Core@v1.0.0`.
-
-## 🔄 CI/CD
-
-GitHub Actions workflows:
-- **CI** - Runs on every push (build, test, lint, security scans)
-- **Release** - Manual trigger to version and publish to NuGet
-
-Set `NUGET_API_KEY` secret in your repository settings.
-
-## 📄 License
-
-Apache-2.0 - See [LICENSE](LICENSE)
-`````
+_Not proven yet._

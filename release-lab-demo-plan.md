@@ -69,6 +69,9 @@ Each project must be packed with the version of **its own latest tag**, whether 
 -   **Why not MinVer:** on a commit after a tag, MinVer produces a pre-release (1.0.0 becomes 1.0.1-alpha.0.N), and its height counts every commit, not only those touching the project. When only Project2 is released, Project2's package would depend on a Project1 pre-release that was never published.
 -   **To verify:** that `System.Environment.GetEnvironmentVariable` is accepted as an MSBuild property function on the SDK in use. **Verified** on SDK 8.0.428 (2026-12-02): the local check produced `ZeDTK.ReleaseLab.Project1.9.9.9.nupkg` and `ZeDTK.ReleaseLab.Project2.8.8.8.nupkg`, and Project2's `.nuspec` declares `<dependency id="ZeDTK.ReleaseLab.Project1" version="9.9.9" />` (that is, >= 9.9.9). Without the variables, packages fall back to 1.0.0.
 -   The project names in the loop must match the Nx names reported in task 6; `$(MSBuildProjectName)` is the `.csproj` file name.
+-   [x] **Found while doing A8:** Nx needs version actions that work without a manifest. Nx ships version actions only for JS (`package.json`) and Docker; `@nx/dotnet` has none, up to 24.1.0. With the default `@nx/js` ones, the first dry run after tagging failed with `Cannot find packages\project2\src\package.json`, because resolving the Project1 → Project2 cascade reads the dependent's `package.json`. [`tools/nx-release/dotnet-version-actions.js`](tools/nx-release/dotnet-version-actions.js), set as `release.version.versionActions` in `nx.json`, reads and writes no file: versions come from the tags, and Nx still finds dependents from the project graph (the `ProjectReference` edges). Done in 093a1f6.
+    -   It lives in `tools/nx-release/`, not `tools/release/`: the Visual Studio rule `[Rr]elease/` in `.gitignore` ignores any folder named `release`.
+    -   Checked locally on a throwaway branch, dry runs only: an unscoped `fix:` in Project1 gives Project1 1.0.1 and Project2 1.0.1 (cascade); an unscoped `feat:` in Project2 gives Project2 1.1.0 and leaves Project1 unchanged.
 
 ### A6. Pack and push only the packages released in the run
 
@@ -113,7 +116,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
 
 ### A8. Create the baseline tags
 
--   [ ] On the `main` HEAD that contains A1 to A7:
+-   [x] On the `main` HEAD that contains A1 to A7 (and the version actions above): `Project1@v1.0.0` and `Project2@v1.0.0` on 093a1f6, annotated, pushed on 2026-12-02. A local dry run then resolved both at 1.0.0 with no change to release.
 
     ```bash
     git tag -a Project1@v1.0.0 -m "Baseline 1.0.0" && git tag -a Project2@v1.0.0 -m "Baseline 1.0.0"
@@ -124,7 +127,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
 
 ### A9. Smoke test
 
--   [ ] `gh workflow run release.yml -f dry-run=true`. Expected: no new version for either project, because no commit touched them since the baseline tags.
+-   [x] `gh workflow run release.yml -f dry-run=true`. Expected: no new version for either project, because no commit touched them since the baseline tags. **Passed** ([run 46867207937](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46867207937)): SDK 8.0.428 from `global.json`; both projects resolved at 1.0.0 from their tags, "No changes were detected"; the pack, login and push steps were skipped; no Nx Cloud connection; no new tag or release.
 
 ## B. Run the experiments
 
@@ -141,7 +144,9 @@ To change a package without touching real code:
 echo "// lab" >> packages/projectN/src/Lab.cs && git add packages/projectN/src/Lab.cs
 ```
 
-Nx attributes a commit to a package from the files it changes. The scope in the commit message (`fix(project1):`) is only for readability.
+Nx attributes a commit to a package from the files it changes, using the same logic as `nx affected`: a change in Project1 also counts for Project2, which depends on it.
+
+**The commit scope matters.** A commit counts fully for a project only if it has **no scope**, or a scope **exactly equal** to the Nx project name, case included (`Project1`, `Project2`). Any other scope, including `project1` in lower case, makes it an indirect commit for every project, capped at a patch (`getCommitsRelevantToProjects` in `nx/src/command-line/release/utils/shared.js`). Checked locally: `feat(project2):` gave Project2 1.0.1, while `feat:` and `feat(Project2):` gave 1.1.0. Write the experiment commits without a scope, or with the exact project name.
 
 ### B1. Independent versions (behavior 1)
 
@@ -157,7 +162,7 @@ Nx attributes a commit to a package from the files it changes. The scope in the 
 ### B2. Dependency cascade (behavior 4)
 
 -   [ ] `fix:` commit touching only Project1.
--   [ ] Dry run: Project1 1.0.0 → **1.0.1**, and Project2 1.1.0 → **1.1.1** through the cascade, although its code did not change.
+-   [ ] Dry run: Project1 1.0.0 → **1.0.1**, and Project2 1.1.0 → **1.1.1** through the cascade, although its code did not change. Nx logs two reasons for Project2 (the dependency was bumped, and the `fix:` commit affects it through Project1), but bumps it once.
 -   [ ] Real run: tags `Project1@v1.0.1` and `Project2@v1.1.1`, both packages pushed.
 -   [ ] Check that the `.nuspec` of Project2 1.1.1 depends on Project1 **>= 1.0.1**.
 -   [ ] Consumer check. Wait a few minutes for indexing on the test feed, then create a throwaway console app with a `nuget.config` pointing to `https://apiint.nugettest.org/v3/index.json` and run:
@@ -217,7 +222,7 @@ Make all the commits below in Project1 and run a dry run after each one. Nx keep
 
 | Experiment         | Workflow run | Tags created | Packages pushed | `.nuspec` dependency of Project2 | Matches expectation? |
 | ------------------ | ------------ | ------------ | --------------- | -------------------------------- | -------------------- |
-| A9                 |              |              |                 |                                  |                      |
+| A9                 | [46867207937](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46867207937) (dry run) | none | none | n/a | yes |
 | B1                 |              |              |                 |                                  |                      |
 | B2                 |              |              |                 |                                  |                      |
 | B3 (major)         |              |              |                 |                                  |                      |

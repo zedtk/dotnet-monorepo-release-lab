@@ -26,6 +26,12 @@
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
     </PropertyGroup>
 
+    <!-- Each package's version comes from its own latest git tag. The release workflow sets LAB_VERSION_<ProjectName>. -->
+    <PropertyGroup>
+        <LabTagVersion>$([System.Environment]::GetEnvironmentVariable('LAB_VERSION_$(MSBuildProjectName)'))</LabTagVersion>
+        <Version Condition="'$(LabTagVersion)' != ''">$(LabTagVersion)</Version>
+    </PropertyGroup>
+
     <!-- SourceLink support for better debugging experience -->
     <ItemGroup>
         <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />

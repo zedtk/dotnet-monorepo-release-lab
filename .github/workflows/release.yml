@@ -59,22 +59,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Get version from latest tag
+      # Each package is versioned from its own latest tag (read by Directory.Build.props).
+      # No -p:Version: as a global property it would flow into referenced projects too.
+      - name: Read each package version from its latest tag
         if: ${{ inputs.dry-run == false }}
-        id: version
         run: |
-          VERSION=$(git describe --tags --abbrev=0 | sed 's/.*@v//')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          for p in Project1 Project2; do
+            v=$(git describe --tags --match "${p}@v*" --abbrev=0 | sed "s/^${p}@v//")
+            echo "LAB_VERSION_${p}=${v}" >> "$GITHUB_ENV"
+            echo "${p}: ${v}"
+          done
 
-      - name: Build with version
+      - name: Build
         if: ${{ inputs.dry-run == false }}
-        run: dotnet build DotnetMonorepoReleaseLab.sln -c Release -p:Version=${{ steps.version.outputs.version }} --no-restore
+        run: dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
 
-      - name: Pack with version
+      - name: Pack
         if: ${{ inputs.dry-run == false }}
         run: |
           for project in packages/*/src/*.csproj; do
-            dotnet pack "$project" -p:Version=${{ steps.version.outputs.version }} --no-build -c Release
+            dotnet pack "$project" --no-build -c Release
           done
 
       - name: Publish to NuGet

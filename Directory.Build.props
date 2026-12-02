@@ -9,10 +9,10 @@
         <!-- Common NuGet package properties -->
         <Authors>Ze Dev ToolKit (ZeDTK)</Authors>
         <Company>Ze Dev ToolKit</Company>
-        <Copyright>Copyright © $([System.DateTime]::Now.Year) Ze Dev ToolKit (ZeDTK)</Copyright>
+        <Copyright>Copyright © Ze Dev ToolKit (ZeDTK)</Copyright>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-        <PackageProjectUrl>https://github.com/zedtk/seedwork-dotnet</PackageProjectUrl>
-        <RepositoryUrl>https://github.com/zedtk/seedwork-dotnet</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/zedtk/dotnet-monorepo-release-lab</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/zedtk/dotnet-monorepo-release-lab</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageReadmeFile>README.md</PackageReadmeFile>
 

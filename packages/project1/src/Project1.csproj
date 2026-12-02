@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Project-specific NuGet metadata -->
+    <PackageId>ZeDTK.ReleaseLab.Project1</PackageId>
+    <Title>Release lab Project1</Title>
+    <Description>Placeholder package for release-pipeline tests. Not a real library.</Description>
+    <PackageTags>release-lab;placeholder</PackageTags>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+</Project>

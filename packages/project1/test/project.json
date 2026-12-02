@@ -1,11 +1,11 @@
 {
-    "name": "Seedwork.Core.Tests",
+    "name": "Project1.Tests",
     "$schema": "../../../node_modules/nx/schemas/project-schema.json",
     "targets": {
         "test": {
             "executor": "nx:run-commands",
             "options": {
-                "cwd": "packages/core/test",
+                "cwd": "packages/project1/test",
                 "command": "dotnet run --no-build --results-directory TestResults {args}"
             },
             "dependsOn": [

@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\src\Seedwork.Core.csproj" />
+    <ProjectReference Include="..\src\Project1.csproj" />
   </ItemGroup>
 
 </Project>

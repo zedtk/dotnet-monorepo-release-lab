@@ -41,7 +41,7 @@ jobs:
         run: npm ci
 
       - name: Restore .NET dependencies
-        run: dotnet restore SeedworkDotnet.sln
+        run: dotnet restore DotnetMonorepoReleaseLab.sln
 
       - name: Create release and tags
         run: |
@@ -62,7 +62,7 @@ jobs:
 
       - name: Build with version
         if: ${{ inputs.dry-run == false }}
-        run: dotnet build SeedworkDotnet.sln -p:Version=${{ steps.version.outputs.version }} --no-restore
+        run: dotnet build DotnetMonorepoReleaseLab.sln -p:Version=${{ steps.version.outputs.version }} --no-restore
 
       - name: Pack with version
         if: ${{ inputs.dry-run == false }}

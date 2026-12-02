@@ -1,0 +1,196 @@
+# Release lab: what to do to demonstrate each behavior
+
+This plan starts once the lab is set up (Copilot tasks 4 to 12 done). It has three phases:
+
+-   **A.** Make the release pipeline able to release.
+-   **B.** Run the experiments that demonstrate each behavior from the README's Purpose section.
+-   **C.** Write the README chapters from what was observed.
+
+Expected versions below assume each previous experiment went as expected. If one did not, recompute from the latest tags before going on.
+
+Commands are written for bash (Git Bash on Windows). For a local dry run, use `npm run release:dry-run` (`nx release --skip-publish --dry-run`), not the `nx release version` subcommand: that subcommand refuses the `release.git` section of `nx.json`.
+
+Some points are marked **to verify**: they come from reading Nx's configuration and code, not from a run. Each one has a step that checks it.
+
+## A. Make the pipeline able to release
+
+Do these before creating the baseline tags (A8), so these commits never count as changes to a package.
+
+### A1. Fix the Nx base branch
+
+-   [ ] Set `defaultBase` to `"main"` in `nx.json` (it says `"master"`, a branch that doesn't exist here, so `nx affected` has nothing to compare against).
+
+### A2. Build and pack in the same configuration, with the right SDK
+
+-   [ ] In `release.yml`, install the SDK from `global.json` (`actions/setup-dotnet` with `global-json-file: global.json`) instead of `DOTNET_VERSION: 9.0.x`, which `global.json` (8.0.x, `rollForward: latestMinor`) rejects.
+-   [ ] Build with `-c Release`, so that `dotnet pack --no-build -c Release` finds the build output.
+
+### A3. Give the runner a git identity
+
+-   [ ] Add a step before `nx release` that sets `user.name` and `user.email` (for example `github-actions[bot]` and `41898282+github-actions[bot]@users.noreply.github.com`).
+-   **To verify:** `tagMessage` makes Nx create annotated tags, and `git tag -a` needs an identity. Without this step, the first real run should fail at tagging.
+
+### A4. Push the tags and create the GitHub releases
+
+-   [ ] Make the tags created by `nx release` reach the remote. Either set `"push": true` under `release.git` in `nx.json`, or add a `git push origin --tags` step right after `nx release`.
+-   **To verify:** whether Nx creates the GitHub releases correctly when the tags are not yet on the remote. Check it on the first real run (B1), and move the push before release creation if needed.
+
+### A5. Give each package its own version at pack time
+
+Each project must be packed with the version of **its own latest tag**, whether or not it is released in this run. For a project released in the run, that is the tag just created. For a project not released, it is the version already on the feed, which is what dependents must point to.
+
+-   [ ] In `release.yml`, after `nx release`, compute one environment variable per packable project from its latest tag:
+
+    ```bash
+    for p in Project1 Project2; do
+      v=$(git describe --tags --match "${p}@v*" --abbrev=0 | sed "s/^${p}@v//")
+      echo "LAB_VERSION_${p}=${v}" >> "$GITHUB_ENV"
+    done
+    ```
+
+-   [ ] In `Directory.Build.props`, read it at evaluation time:
+
+    ```xml
+    <PropertyGroup>
+      <LabTagVersion>$([System.Environment]::GetEnvironmentVariable('LAB_VERSION_$(MSBuildProjectName)'))</LabTagVersion>
+      <Version Condition="'$(LabTagVersion)' != ''">$(LabTagVersion)</Version>
+    </PropertyGroup>
+    ```
+
+-   [ ] Remove the "Get version from latest tag" step and every `-p:Version` from `release.yml`. A `-p:Version` is a global property: it flows into referenced projects, so Project2's package would declare a Project1 version that doesn't exist.
+-   [ ] Check locally before committing:
+
+    ```bash
+    LAB_VERSION_Project1=9.9.9 LAB_VERSION_Project2=8.8.8 dotnet pack -c Release -o tmp/version-check
+    ls tmp/version-check                      # Project1 9.9.9, Project2 8.8.8
+    unzip -p tmp/version-check/*Project2.8.8.8.nupkg '*.nuspec' | grep -A3 '<dependencies'   # Project1 >= 9.9.9
+    ```
+
+-   **Why not MinVer:** on a commit after a tag, MinVer produces a pre-release (1.0.0 becomes 1.0.1-alpha.0.N), and its height counts every commit, not only those touching the project. When only Project2 is released, Project2's package would depend on a Project1 pre-release that was never published.
+-   **To verify:** that `System.Environment.GetEnvironmentVariable` is accepted as an MSBuild property function on the SDK in use. The local check above confirms it.
+-   The project names in the loop must match the Nx names reported in task 6; `$(MSBuildProjectName)` is the `.csproj` file name.
+
+### A6. Pack and push only the packages released in the run
+
+-   [ ] Replace "pack every project under `packages/`" with "pack the projects tagged on `HEAD`". List them with `git tag --points-at HEAD`, then map each `Project@vX.Y.Z` to its `.csproj`. Dependents bumped by the cascade are tagged too, so they are included.
+-   [ ] Remove `--skip-duplicate` from the push, so a version that already exists on the feed fails loudly instead of being skipped silently.
+
+### A7. Prepare the test feed
+
+-   [ ] Create an account on int.nugettest.org (it is separate from nuget.org).
+-   [ ] Create an API key with the **Push new packages and package versions** scope (neither package exists on the feed yet, so the first push creates them), limited to the glob `ZeDTK.ReleaseLab.*`.
+-   [ ] Store it in the repo yourself: `gh secret set NUGET_API_KEY --repo zedtk/dotnet-monorepo-release-lab`.
+
+### A8. Create the baseline tags
+
+-   [ ] On the `main` HEAD that contains A1 to A6:
+
+    ```bash
+    git tag -a Project1@v1.0.0 -m "Baseline 1.0.0" && git tag -a Project2@v1.0.0 -m "Baseline 1.0.0"
+    git push origin --tags
+    ```
+
+-   The baseline is 1.0.0 rather than 0.0.0 so that a breaking change has to give a major bump. How Nx treats breaking changes below 1.0.0 is **to verify**, and is out of scope here.
+
+### A9. Smoke test
+
+-   [ ] `gh workflow run release.yml -f dry-run=true`. Expected: no new version for either project, because no commit touched them since the baseline tags.
+
+## B. Run the experiments
+
+For each experiment:
+
+1. Commit the change.
+2. Run `npm run release:dry-run` locally, or the workflow in dry-run mode.
+3. Run the workflow for real: `gh workflow run release.yml -f dry-run=false`.
+4. Record the evidence in the log at the end of this file.
+
+To change a package without touching real code:
+
+```bash
+echo "// lab" >> packages/projectN/src/Lab.cs && git add packages/projectN/src/Lab.cs
+```
+
+Nx attributes a commit to a package from the files it changes. The scope in the commit message (`fix(project1):`) is only for readability.
+
+### B1. Independent versions (behavior 1)
+
+-   [ ] `feat:` commit touching only Project2.
+-   [ ] Dry run: Project2 1.0.0 → **1.1.0**; Project1 unchanged.
+-   [ ] Real run:
+    -   exactly one new tag, `Project2@v1.1.0`
+    -   one new GitHub release
+    -   only `ZeDTK.ReleaseLab.Project2` 1.1.0 pushed to int.nugettest.org; Project1 not packed
+-   [ ] Check that the `.nuspec` of Project2 1.1.0 depends on Project1 **1.0.0**, its current version, not 1.1.0.
+
+### B2. Dependency cascade (behavior 4)
+
+-   [ ] `fix:` commit touching only Project1.
+-   [ ] Dry run: Project1 1.0.0 → **1.0.1**, and Project2 1.1.0 → **1.1.1** through the cascade, although its code did not change.
+-   [ ] Real run: tags `Project1@v1.0.1` and `Project2@v1.1.1`, both packages pushed.
+-   [ ] Check that the `.nuspec` of Project2 1.1.1 depends on Project1 **>= 1.0.1**.
+-   [ ] Consumer check. Wait a few minutes for indexing on the test feed, then create a throwaway console app with a `nuget.config` pointing to `https://apiint.nugettest.org/v3/index.json` and run:
+
+    ```bash
+    dotnet add package ZeDTK.ReleaseLab.Project2 --version 1.1.1
+    dotnet list package --include-transitive    # Project1 1.0.1
+    ```
+
+### B3. Commit messages decide the bump (behavior 3)
+
+Make all the commits below in Project1 and run a dry run after each one. Nx keeps the highest bump since the last tag, so the computed version climbs:
+
+| Commit added                                     | Expected dry-run version for Project1 |
+| ------------------------------------------------ | ------------------------------------- |
+| `docs:` (edit `packages/project1/src/README.md`) | unchanged (1.0.1)                     |
+| `fix:`                                           | 1.0.2                                 |
+| `feat:`                                          | 1.1.0 (highest bump wins)             |
+| `feat!:` or a `BREAKING CHANGE:` footer          | 2.0.0                                 |
+
+-   [ ] Real run: `Project1@v2.0.0`, and Project2 1.1.1 → **1.1.2** (cascade, patch only).
+-   [ ] One `fix:` commit touching both projects. Expected: Project1 **2.0.1**, Project2 **1.1.3**. Each project is bumped once, not twice: its own change and the cascade don't add up.
+-   [ ] A `chore:` commit in a root file (`Directory.Build.props`). **To observe:** does Nx count root files for any project? Record what happens.
+
+### B4. No version stored in files (behavior 2)
+
+-   [ ] `git grep -n "<Version>" -- packages/` returns nothing, and no `version.json` or similar file exists.
+-   [ ] After any real run: `git log origin/main -1` shows no commit created by the workflow, and the workflow log shows no file change.
+-   [ ] Tag as the source of truth:
+    1. Create `Project1@v3.0.0` by hand on the current `HEAD` and push it.
+    2. Make a `fix:` commit in Project1.
+    3. Dry run: Project1 **3.0.1**, even though nothing else in the repo knows about 3.0.0.
+    4. Real run: the `.nupkg` is version 3.0.1.
+
+### B5. Safe experiments (behavior 5)
+
+-   [ ] **Test feed hard-coded:** `git grep -n "nuget" -- .github/workflows/` shows only `https://apiint.nugettest.org/v3/index.json` as the push source.
+-   [ ] **Dry run creates nothing:** compare `git ls-remote --tags origin` and `gh release list` before and after a dry run.
+-   [ ] **Test feed only:** search nuget.org for `ZeDTK.ReleaseLab`. Expected: nothing.
+-   [ ] **Undo and replay:**
+    1. `gh release delete "Project1@v3.0.1" --cleanup-tag --yes`.
+    2. Run the workflow again. Expected: the tag `Project1@v3.0.1` is recreated, which proves immutable releases are off.
+    3. Record what the feed does with the version that already exists (expected: the push fails, since `--skip-duplicate` was removed in A6). This is the documented limit: on the test feed, move versions forward instead of replaying.
+
+### B6. Nothing to release
+
+-   [ ] Run the workflow with no commit since the last release. Expected: no version, tag, release or package.
+
+## C. Document
+
+-   [ ] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then the commands to reproduce it and the expected result.
+-   [ ] Tick the A items in this plan as they land, and fill in the evidence log after each run.
+-   [ ] Record the points marked **to verify** and **to observe**, with what actually happened.
+
+## Evidence log
+
+| Experiment         | Workflow run | Tags created | Packages pushed | `.nuspec` dependency of Project2 | Matches expectation? |
+| ------------------ | ------------ | ------------ | --------------- | -------------------------------- | -------------------- |
+| A9                 |              |              |                 |                                  |                      |
+| B1                 |              |              |                 |                                  |                      |
+| B2                 |              |              |                 |                                  |                      |
+| B3 (major)         |              |              |                 |                                  |                      |
+| B3 (both projects) |              |              |                 |                                  |                      |
+| B3 (root file)     |              |              |                 |                                  |                      |
+| B4                 |              |              |                 |                                  |                      |
+| B5 (replay)        |              |              |                 |                                  |                      |
+| B6                 |              |              |                 |                                  |                      |

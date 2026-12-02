@@ -229,7 +229,10 @@ The same commits without a scope gave the same Project1 versions, but Project2 f
 
 ### B6. Nothing to release
 
--   [ ] Run the workflow with no commit since the last release. Expected: no version, tag, release or package.
+-   [x] Run the workflow with no commit since the last release. Expected: no version, tag, release or package. **Passed** in two cases, comparing the remote tags (24 refs), the GitHub releases (9) and the feed before and after: all identical, and no workflow commit.
+    -   On `main` ([46928484736](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46928484736)), whose only commit since the last release was a `docs:` commit on root files: "No changes were detected" for both projects, `0 package(s) to push`, push skipped. Nx still logs `Tagging commit with git`, but creates no tag.
+    -   On the tagged commit itself ([46928682281](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46928682281), dispatched from a temporary branch `lab/b6-tagged-head` at `7927d0c`, deleted afterwards): `HEAD` carried `Project1@v3.0.1` and `Project2@v1.1.4`, the case A6 guards against. Same result: `0 package(s) to push`. Packing the tags on `HEAD` instead of the tags added by the run would have pushed 3.0.1 and 1.1.4 again, and failed with 409.
+    -   The no-op run still logs in to NuGet and builds the solution: about 20 s of waste, harmless. Skipping them would need to know before `nx release` whether anything will be released.
 
 ### B7. Degraded state and retry
 
@@ -269,4 +272,4 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | B3 (root file)     | none (local dry run) | none | none | n/a | observed: root file counts for every project; `chore:` gives no bump |
 | B4                 | [46924669003](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46924669003) | `Project1@v3.0.1`, `Project2@v1.1.4` (plus `Project1@v3.0.0` by hand) | `ZeDTK.ReleaseLab.Project1` 3.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.4 | `ZeDTK.ReleaseLab.Project1` 3.0.1 | yes |
 | B5 (replay)        | [46927868622](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927868622) (dry run before it: [46927793105](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927793105), nothing created) | `Project1@v3.0.1`, `Project2@v1.1.4` recreated, on `7927d0c` instead of `245ef7b` | none: 409 on Project2 1.1.4, push stopped | n/a (the 1.1.4 already on the feed depends on Project1 3.0.1) | yes, with both tags deleted; tags move to `HEAD` |
-| B6                 |              |              |                 |                                  |                      |
+| B6                 | [46928484736](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46928484736) (`main`), [46928682281](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46928682281) (tagged `HEAD`) | none | none | n/a | yes |

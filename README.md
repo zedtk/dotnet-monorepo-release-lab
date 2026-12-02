@@ -94,7 +94,7 @@ To check the setup, run `git fetch --tags origin`, then `npx nx release --skip-p
 -   **Pack only the released tags.** Packing every project would push again the versions of the packages that did not change, and the push fails on a version that already exists. Keep the workflow's "Record existing tags on HEAD", "List the tags created by this run" and "Pack the packages of the released tags" steps.
 -   **Publish each baseline.** A dependent released before its dependency was ever pushed declares a package that is not on the feed, and its consumers cannot restore it.
 
-**Proven here** (B1): a `feat:` commit in Project2 only released Project2 1.1.0. Project1 stayed at 1.0.0 and was not packed, and Project2 1.1.0 depends on Project1 1.0.0.
+**Proven here** (B1, B6): a `feat:` commit in Project2 only released Project2 1.1.0. Project1 stayed at 1.0.0 and was not packed, and Project2 1.1.0 depends on Project1 1.0.0. A run with nothing to release created no tag, release or package, even when started on a commit that already carried the previous run's tags.
 
 ### 2. No version stored in files
 

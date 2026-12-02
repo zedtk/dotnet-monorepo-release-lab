@@ -146,6 +146,7 @@ For each experiment:
 2. Run `npm run release:dry-run` locally, or the workflow in dry-run mode. Run `git fetch --tags origin` first: the workflow creates the tags on the remote, and a local dry run without them computes from the previous release (seen in B3).
 3. Run the workflow for real: `gh workflow run release.yml -f dry-run=false`.
 4. Record the evidence in the log at the end of this file.
+5. Update the README chapter of the behavior the experiment proves ("How each behavior is handled, and how to reproduce it"). Cover how it works, the commands to reproduce it, and the expected result, then add any finding that changes an earlier chapter.
 
 To change a package without touching real code:
 

@@ -9,6 +9,10 @@ on:
         type: boolean
         default: true
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   # The lab only ever publishes to the NuGet test gallery, never to nuget.org.
   NUGET_SOURCE: https://apiint.nugettest.org/v3/index.json
@@ -18,7 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
       id-token: write # GitHub OIDC token for NuGet Trusted Publishing
 
     steps:
@@ -53,6 +56,17 @@ jobs:
       # Remember the tags already on HEAD, so that only the tags created by this run count as released.
       - name: Record existing tags on HEAD
         run: git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-before.txt"
+
+      # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour, enough for the rest of the job.
+      # Logging in before nx release means a login failure stops the run before any tag or GitHub release exists.
+      - name: NuGet login (OIDC to temporary API key)
+        if: ${{ inputs.dry-run == false }}
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: GuyLescalier
+          token-service-url: https://int.nugettest.org/api/v2/token
+          audience: https://int.nugettest.org
 
       - name: Create release and tags
         run: |
@@ -93,16 +107,6 @@ jobs:
           count=$(find artifacts -name '*.nupkg' | wc -l)
           echo "count=${count}" >> "$GITHUB_OUTPUT"
           echo "${count} package(s) to push"
-
-      # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour. Keep this right before the push.
-      - name: NuGet login (OIDC to temporary API key)
-        if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}
-        id: nuget-login
-        uses: NuGet/login@v1
-        with:
-          user: GuyLescalier
-          token-service-url: https://int.nugettest.org/api/v2/token
-          audience: https://int.nugettest.org
 
       - name: Publish to the NuGet test gallery
         if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}

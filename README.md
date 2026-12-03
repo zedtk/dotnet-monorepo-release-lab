@@ -56,6 +56,7 @@ Every behavior below rests on this setup. To reproduce any of them in another .N
       "projectsRelationship": "independent",
       "version": {
         "conventionalCommits": true,
+        "applyPreidToDependents": true,
         "versionActions": "./tools/nx-release/tag-only-version-actions.js"
       },
       "changelog": { "projectChangelogs": { "createRelease": "github", "file": false } },
@@ -103,13 +104,13 @@ To check the setup, run `git fetch --tags origin`, then `npx nx release --skip-p
 -   **No file holds a package version.** The `.csproj` files have no `<Version>`, and there is no version file. The only version setting is in `Directory.Build.props`, and it reads the version from the environment (`LAB_VERSION_<Project>`). Without that variable, a local build falls back to the SDK default, 1.0.0.
 -   **The tag is the current version.** Nx resolves each project's current version from its latest `{projectName}@v{version}` tag, and computes the next one from the commits since that tag. The [tag-only version actions](tools/nx-release/tag-only-version-actions.js) read no manifest.
 -   **A release writes no file.** The version actions write nothing, so Nx logs `No files changed as a result of running versioning`. `release.git.commit` is `false`, so there is no release commit: a release adds only tags and GitHub releases.
--   **The build reads the tag.** The workflow resolves each project's latest tag reachable from the commit (`git describe --tags --match "<Project>@v*" --abbrev=0`), and sets `LAB_VERSION_<Project>`. MSBuild derives the package version, `AssemblyVersion` and `FileVersion` from it. SourceLink appends the commit SHA to `InformationalVersion` (`3.0.1+245ef7b…`).
+-   **The build reads the tag.** The workflow resolves each project's highest tag reachable from the commit (`git tag --merged HEAD -l "<Project>@v*"`, compared as semver; see [Releases from other branches](#releases-from-other-branches) for which pre-releases count), and sets `LAB_VERSION_<Project>`. MSBuild derives the package version, `AssemblyVersion` and `FileVersion` from it. SourceLink appends the commit SHA to `InformationalVersion` (`3.0.1+245ef7b…`).
 
 **In another repository.** Use the [common setup](#common-setup), and:
 
 -   **Remove every stored version**: `<Version>`, `<VersionPrefix>` and `<PackageVersion>` (the property, not the Central Package Management item) in the projects and `Directory.Build.*` files, plus any version file. Keep only the environment-based `<Version>`.
 -   **Keep `release.git.commit` at `false`**, with version actions that write no file. With Nx's JS version actions, `nx release` would write versions into `package.json` files and commit them.
--   **Check out the full history and the tags** in CI (`fetch-depth: 0`): both Nx and `git describe` need them. Before a local dry run, run `git fetch --tags`.
+-   **Check out the full history and the tags** in CI (`fetch-depth: 0`): both Nx and the version step need them. Before a local dry run, run `git fetch --tags`.
 -   **To set a version by hand**, push an annotated `<Project>@v<version>` tag: there is no file to edit. The next release continues from it. That tag has no package, so publish it like a baseline (`-f publish-tags=...`) if a dependent may be released before the next release of the package. Otherwise, the dependent declares a version that is not on the feed.
 -   **Avoid version tools that work between tags**, such as MinVer: on a commit after a tag, it gives a pre-release whose height counts every commit, not only those touching the project.
 
@@ -154,6 +155,17 @@ The **scope** decides which projects a commit counts for directly:
 -   **The shared files.** A file outside the project folders counts as a change to every project whose task inputs include it: the root files listed above, plus any file you add to `sharedGlobals` or to a target's `inputs`. Run `npx nx show projects --affected --files=<file>` to see which projects a file counts for.
 
 **Proven here** (B3): `docs(Project1):`, `fix(Project1):`, `feat(Project1):` then `feat(Project1)!:` gave Project1 no change, then 1.0.2, 1.1.0 and 2.0.0, starting from 1.0.1. Its GitHub release flags the breaking change with ⚠️.
+
+#### Releases from other branches
+
+Stable releases come only from `main`. A run started on any other branch (`gh workflow run release.yml --ref <branch> -f dry-run=false`) releases betas.
+
+-   **Version format.** `<next version>-beta-<slug>.<counter>`, for example `Project1@v3.1.0-beta-feature-beta-lab.0` from the branch `feature/beta-lab`. The slug is the branch name lowercased, with every character outside `[a-z0-9]` replaced by `-`, repeated `-` collapsed, leading and trailing `-` trimmed, and cut to 20 characters. The workflow passes `--preid beta-<slug>` to `nx release`. Two branches whose slugs are equal share their betas. The first beta's base version comes from the commits since the latest stable tag, as on `main`: from 3.0.2, `feat(Project1):` gives `3.1.0-beta-feature-beta-lab.0`.
+-   **Dependents get a beta too.** With `release.version.applyPreidToDependents` set to `true`, the patch given to a dependent by the cascade becomes a prepatch with the same preid: Project2 `1.1.6-beta-feature-beta-lab.0`, which depends on the Project1 beta. Without it, the cascade gives a stable patch (a local dry run logged 1.1.6 for "a dependency was bumped"), so a stable package could depend on a beta. In that dry run, the commit also reached Project2 through the project graph, which gave the beta anyway; the setting covers the cascade itself. Nx marks the GitHub releases of these versions as pre-releases, and NuGet lists the packages as pre-release versions.
+-   **The counter rule.** After a branch's first beta, Nx resolves the current version from that branch's latest beta tag (`release.releaseTag.strictPreid`, `true` by default), and every later release only increments the counter, whatever the commits: a `feat(Project1)!:` after `3.1.0-beta-feature-beta-lab.0` gives `3.1.0-beta-feature-beta-lab.1`, not a new major.
+-   **The stable bump is decided on `main`.** Without a preid, Nx ignores the beta tags and computes from the latest stable tag, with every commit since it, the merged branch's included. After merging the branch above, `main` releases Project1 4.0.0 (because of the `!`), whatever the beta counter reached.
+-   **Package versions.** The version step takes, for each project, the tags reachable from `HEAD` and keeps the highest by semver. On `main`, only stable versions count, so merged beta tags are ignored. On a branch, stable versions and the branch's own betas (`-<preid>.`) count, never another branch's.
+-   **Retry from the same branch.** Publish-only mode computes the preid from the branch the run was started on, so a retry of beta tags must start on that branch: the job summary's command includes `--ref <branch>`.
 
 ### 4. Dependency cascade
 

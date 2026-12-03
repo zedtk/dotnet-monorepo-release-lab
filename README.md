@@ -52,6 +52,7 @@ These are the rules a repository must follow to reproduce this workflow. Each on
 -   **A new package needs a baseline tag `<Project>@v1.0.0` before its first release** ([Adding a package](#adding-a-package)).
 -   **A commit scope is the exact Nx project name**, case-sensitive, with commas between several (`fix(Project1,Project2):`). Without a scope, every package the commit affects, dependents included, takes the full bump ([chapter 3](#3-commit-messages-decide-the-bump), [chapter 4](#4-dependency-cascade)).
 -   **Root files count for every package** (`Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`). Commit them as `chore:`, `ci:` or `docs:` unless every package should be released ([chapter 3](#3-commit-messages-decide-the-bump)).
+-   **With squash merges, the PR title decides the bump: mark a breaking change with `!` in the PR title.** Set the repository's default squash commit message to "Pull request title" (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`), so that the messages of the branch commits never reach `main`. _To confirm by B12 in the [demo plan](release-lab-demo-plan.md)_ ([chapter 3](#3-commit-messages-decide-the-bump)).
 -   **Stable versions are released only from `main`.** Any other branch releases betas ([Releases from other branches](#releases-from-other-branches)).
 
 ## How each behavior is handled, and how to reproduce it

@@ -350,7 +350,28 @@ The bump is computed from the commits that reach `main`. The merge method decide
 
 2. [ ] Dry run, then a real run. Expected: Project1 next **major**; Project2, Project3 and Project4 a patch.
 3. [ ] **To observe:** whether GitHub's default squash body (the list of the branch commits) can trigger a major by accident. A second PR with two commits in Project1: a `fix(Project1):`, and a commit whose own body ends with a `BREAKING CHANGE:` footer (as if the branch once had a breaking change, later undone). Squash-merge it with the title `fix(Project1): default body variant` and **no** `--body`, after reading the body GitHub proposes. Dry run, then a real run. If the footer survives in the body, Project1 gets a major: record it, and whether to set the repository's squash commit message to the PR description or to blank (`squash_merge_commit_message`: `PR_BODY` or `BLANK`).
-4. [ ] README update: chapter 3, "Commit messages decide the bump" (the footer in a squash body, and the repository setting if one is recommended).
+Steps 4 to 6 are dry runs on `main`. Their `feat` commits stay unreleased and add up, which is harmless while each gives a minor. If one gives a major, release it with a real run before the next step, so that it does not hide the next step's result. Each step merges a PR with one change in Project1. Nx 24.1.0 reads `!` only from the subject line, and searches the body for the exact text `BREAKING CHANGE:` (`parseGitCommit` in `nx/dist/src/command-line/release/utils/git.js`).
+
+4. [ ] **Hyphenated footer.** A PR squash-merged with the title `feat(Project1): hyphen footer` and a body ending with the footer:
+
+    ```bash
+    gh pr merge <n> --squash --subject "feat(Project1): hyphen footer" \
+      --body "$(printf 'Lab change.\n\nBREAKING-CHANGE: Greeter output changes.')"
+    ```
+
+    Dry run. Expected: Project1 next **minor**, not a major: Nx searches only for `BREAKING CHANGE:`. The Conventional Commits specification treats `BREAKING-CHANGE` as a synonym, so this is a gap in Nx: a breaking change written this way goes unnoticed.
+5. [ ] **`!` only on a branch commit.** A branch with two commits in Project1, a `feat(Project1)!:` and a `fix(Project1):`. With a single commit, GitHub's default squash body would be that commit's own body, not the list of the branch commits. Squash-merge it with the title `feat(Project1): bang on a branch commit` and GitHub's default body: `--subject` only, no `--body`. Check with `git log -1 --format=%B origin/main` that the body lists `* feat(Project1)!: …`; if `gh` sent no body, merge in the GitHub UI instead, editing only the title. Dry run. **To observe:** Project1 next **minor**: the `!` stays in the body, where Nx does not look for it. A breaking change made on a branch is then lost unless the PR title carries the `!`.
+6. [ ] **Squash message setting.** Record the current setting (`gh api repos/zedtk/dotnet-monorepo-release-lab --jq '{title: .squash_merge_commit_title, message: .squash_merge_commit_message}'`), then set the default squash commit message to "Pull request title" (Settings → General → Pull Requests), that is:
+
+    ```bash
+    gh api -X PATCH repos/zedtk/dotnet-monorepo-release-lab \
+      -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
+    ```
+
+    Repeat the step-3 case: a branch whose commit has a `BREAKING CHANGE:` footer, plus a `fix(Project1):` commit, in a PR titled `feat(Project1): squash title setting` (no `!`). The title uses `feat` rather than step 3's `fix`, so a correct result is a minor (with `fix` it would be a patch). Squash-merge it with `gh pr merge <n> --squash` and no `--subject` or `--body`, so that the repository default applies. Check that the commit body on `main` is empty. Dry run. Expected: Project1 next **minor**: the body no longer carries the branch commits.
+
+    Then a real run, so that B13 starts from a release. Expected: Project1 next minor (the `feat` commits of steps 4 to 6), and its dependents a patch. Keep the setting: later squash merges (B15, B19) use it.
+7. [ ] README update: chapter 3, "Commit messages decide the bump" (the footer in a squash body, the hyphenated footer, the `!` on a branch commit, and the squash message setting). Confirm, or correct, the squash-merge rule in the README's Conventions section.
 
 ### B13. Revert of a released fix (behavior 8)
 
@@ -593,6 +614,9 @@ Run it before B19.
 | B11 (merge commit) | to run | | | | |
 | B12 (footer)       | to run | | | | |
 | B12 (default squash body) | to run | | | | |
+| B12 (hyphen footer) | to run (dry run) | | | | |
+| B12 (`!` on a branch commit) | to run (dry run) | | | | |
+| B12 (squash title setting) | to run (dry run, then real run) | | | | |
 | B13 (first fix)    | to run | | | | |
 | B13 (`Revert "…"`) | to run | | | | |
 | B13 (second fix)   | to run | | | | |

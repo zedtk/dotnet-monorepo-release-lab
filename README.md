@@ -21,13 +21,14 @@ A repository that ships several NuGet packages has to handle the behaviors below
 11. **Package quality.** Packages are checked for API compatibility against the commit type, are reproducible with SourceLink and symbols, can target several frameworks, and link to their release notes.
 12. **Consuming betas.** Consumers get stable versions by default, and a pinned beta of a dependent resolves the matching beta of its dependencies.
 
-The placeholder packages are named generically so that nothing ties the lab to a real library. `Project1` has no dependency, and `Project2` depends on `Project1`.
+The placeholder packages are named generically so that nothing ties the lab to a real library. `Project1` has no dependency, `Project2` and `Project4` depend on `Project1`, and `Project3` and `Project4` depend on `Project2`.
 
 ## Adding a package
 
 These rules apply to every new package under `packages/`:
 
--   **The Nx project name must equal the `.csproj` file name** (`Project3` for `Project3.csproj`). The release tags (`{projectName}@v{version}`) use the Nx name, and `Directory.Build.props` reads the version from `LAB_VERSION_$(MSBuildProjectName)`, which uses the file name. If the two differ, the package is packed with the wrong version.
+-   **The Nx project name must equal the `.csproj` file name** (`Project3` for `Project3.csproj`). The release tags (`{projectName}@v{version}`) use the Nx name, and `Directory.Build.props` reads the version from `LAB_VERSION_$(MSBuildProjectName)`, which uses the file name. If the two differ, the package is packed with the wrong version. Check with `npx nx show projects`.
+-   **Add it to the solution**, since the workflow builds `DotnetMonorepoReleaseLab.sln`. With SDK 11.0.100, `dotnet sln add` printed `Project ... added to the solution` but left this solution unchanged (`Solution folder 'packages' already contains a project with the filename 'Project2.csproj'`): check `dotnet sln list`, and edit the `.sln` by hand if needed. The solution file counts for no Nx project, so this change releases nothing else.
 -   **Create a baseline tag by hand before its first release**, on the commit that adds the package:
 
     ```bash
@@ -42,18 +43,24 @@ These rules apply to every new package under `packages/`:
     gh workflow run release.yml -f dry-run=false -f publish-tags="Project3@v1.0.0"
     ```
 
-    A package that is not released in a run keeps the version of its latest tag, and its dependents declare that version. If the baseline was never pushed, a dependent released later points to a package that is not on the feed, and consumers cannot restore it.
+    A package that is not released in a run keeps the version of its latest tag, and its dependents declare that version. If the baseline was never pushed, a dependent released later points to a package that is not on the feed, and consumers cannot restore it. Package validation ([chapter 11](#11-package-quality)) also downloads it as the baseline of the first release. A new package ID needs no change to the trusted publishing policy, as long as it matches its glob (`ZeDTK.ReleaseLab.*`).
 
 ## Conventions
 
-These are the rules a repository must follow to reproduce this workflow. Each one links to the chapter that explains and proves it. Experiments still to run add their rules here: the merge method (B11), the revert convention (B13) and how tooling updates are released (B15).
+These are the rules a repository must follow to reproduce this workflow. Each one links to the chapter that explains and proves it.
 
 -   **The Nx project name equals the `.csproj` file name** ([Adding a package](#adding-a-package)).
 -   **A new package needs a baseline tag `<Project>@v1.0.0` before its first release** ([Adding a package](#adding-a-package)).
 -   **A commit scope is the exact Nx project name**, case-sensitive, with commas between several (`fix(Project1,Project2):`). Without a scope, every package the commit affects, dependents included, takes the full bump ([chapter 3](#3-commit-messages-decide-the-bump), [chapter 4](#4-dependency-cascade)).
 -   **Root files count for every package** (`Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`). Commit them as `chore:`, `ci:` or `docs:` unless every package should be released ([chapter 3](#3-commit-messages-decide-the-bump)).
--   **With squash merges, the PR title decides the bump: mark a breaking change with `!` in the PR title.** Set the repository's default squash commit message to "Pull request title" (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`), so that the messages of the branch commits never reach `main`. _To confirm by B12 in the [demo plan](release-lab-demo-plan.md)_ ([chapter 3](#3-commit-messages-decide-the-bump)).
+-   **Merge pull requests with squash** ([chapter 7](#7-pull-request-and-merge-flow)).
+-   **With squash merges, the PR title decides the bump: mark a breaking change with `!` in the PR title.** Set the repository's default squash commit message to "Pull request title" (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`), so that the messages of the branch commits never reach `main` ([chapter 3](#3-commit-messages-decide-the-bump)).
+-   **Write `BREAKING CHANGE:` with a space.** Nx ignores the hyphenated form the specification allows ([chapter 3](#3-commit-messages-decide-the-bump)).
+-   **Revert a released change with a `fix(<Project>): revert <subject>` commit**, not with `git revert`'s default message, which releases nothing ([chapter 8](#8-reverts-and-dependency-updates)).
+-   **Leave a few minutes between two releases**, until the feed lists the previous versions: package validation downloads them ([chapter 9](#9-failure-handling)).
 -   **Stable versions are released only from `main`.** Any other branch releases betas ([Releases from other branches](#releases-from-other-branches)).
+
+How tooling updates (test and analyzer packages) are released is still to decide ([chapter 8](#8-reverts-and-dependency-updates)).
 
 ## How each behavior is handled, and how to reproduce it
 
@@ -85,17 +92,29 @@ Every behavior below rests on this setup. To reproduce any of them in another .N
 
     Also set `defaultBase` to the real default branch (`main` here).
 
-5. **Read the package version from the environment** in `Directory.Build.props`:
+5. **Read the package version from the environment** in `Directory.Build.props`, with the properties that depend on it:
 
     ```xml
     <PropertyGroup>
+      <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    </PropertyGroup>
+    <PropertyGroup>
       <LabTagVersion>$([System.Environment]::GetEnvironmentVariable('LAB_VERSION_$(MSBuildProjectName)'))</LabTagVersion>
       <Version Condition="'$(LabTagVersion)' != ''">$(LabTagVersion)</Version>
+      <PackageReleaseNotes Condition="'$(LabTagVersion)' != ''">https://github.com/<owner>/<repo>/releases/tag/$(MSBuildProjectName)@v$(Version)</PackageReleaseNotes>
+    </PropertyGroup>
+    <PropertyGroup>
+      <LabBaselineVersion>$([System.Environment]::GetEnvironmentVariable('LAB_BASELINE_$(MSBuildProjectName)'))</LabBaselineVersion>
+      <EnablePackageValidation Condition="'$(LabBaselineVersion)' != ''">true</EnablePackageValidation>
+      <PackageValidationBaselineVersion Condition="'$(LabBaselineVersion)' != ''">$(LabBaselineVersion)</PackageValidationBaselineVersion>
     </PropertyGroup>
     ```
 
-6. **Copy [.github/workflows/release.yml](.github/workflows/release.yml)** and adapt `NUGET_SOURCE` and the `NuGet/login` inputs (`user`, `token-service-url`, `audience`) to your feed. On nuget.org, create a [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for the workflow, and drop `token-service-url` and `audience`, whose defaults point at nuget.org. The workflow needs `fetch-depth: 0` (Nx reads the whole history and the tags), and `contents: write` and `id-token: write` permissions. It also needs a git identity: the tags are annotated, and without the "Configure git identity" step, tagging fails with `Committer identity unknown`, because the runner's account has no name.
-7. **Create and publish a baseline tag for each package** (see [Adding a package](#adding-a-package)).
+    See [chapter 11](#11-package-quality) for the last three properties.
+
+6. **Copy [.github/workflows/release.yml](.github/workflows/release.yml) and [tools/nx-release/plan-versions.js](tools/nx-release/plan-versions.js)**, and adapt `NUGET_SOURCE` and the `NuGet/login` inputs (`user`, `token-service-url`, `audience`) to your feed. On nuget.org, create a [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for the workflow, and drop `token-service-url` and `audience`, whose defaults point at nuget.org. The workflow needs `fetch-depth: 0` (Nx reads the whole history and the tags), and `contents: write` and `id-token: write` permissions. It also needs a git identity: the tags are annotated, and without the "Configure git identity" step, tagging fails with `Committer identity unknown`, because the runner's account has no name. Remove the lab-only inputs (`fail-before-push`, `wait-before-release`) and their steps.
+7. **Make the feed a package source** in `nuget.config`, mapped to your package ID prefix (here `ZeDTK.ReleaseLab.*` → the test gallery, everything else → nuget.org): package validation restores the previous versions of your packages from it.
+8. **Create and publish a baseline tag for each package** (see [Adding a package](#adding-a-package)).
 
 To check the setup, run `git fetch --tags origin`, then `npx nx release --skip-publish --dry-run`. Without the fetch, a local dry run misses the tags created by the workflow, and computes from an older release.
 
@@ -173,7 +192,15 @@ The **scope** decides which projects a commit counts for directly:
     This follows the 0.x convention that a minor version may break, but a 0.x package then never reaches 1.0.0 from commits alone. To leave 0.x, push a `<Project>@v1.0.0` tag by hand (see [No version stored in files](#2-no-version-stored-in-files)), or set the option to `false`. Nx logs the bump type before the shift ("major" for 0.2.3 → 0.3.0). The lab starts every package at 1.0.0, so that a breaking change always gives a major bump.
 -   **The shared files.** A file outside the project folders counts as a change to every project whose task inputs include it: the root files listed above, plus any file you add to `sharedGlobals` or to a target's `inputs`. Run `npx nx show projects --affected --files=<file>` to see which projects a file counts for.
 
-**Proven here** (B3): `docs(Project1):`, `fix(Project1):`, `feat(Project1):` then `feat(Project1)!:` gave Project1 no change, then 1.0.2, 1.1.0 and 2.0.0, starting from 1.0.1. Its GitHub release flags the breaking change with ⚠️.
+**Breaking changes and squash merges.** Nx reads the type, the scope and the `!` from the first line of a commit only, and marks it breaking if its body contains the exact text `BREAKING CHANGE:`, anywhere (`parseGitCommit` in `nx/dist/src/command-line/release/utils/git.js`). With GitHub's default squash message, the body lists every branch commit with its own body, so:
+
+-   a `BREAKING CHANGE:` footer on any branch commit makes the squash commit breaking, whatever the PR title says: a `fix(Project1):` PR gave Project1 a major;
+-   a `!` on a branch commit (`* feat(Project1)!: ...` in the body) is ignored: the PR title alone decides;
+-   `BREAKING-CHANGE:`, which the Conventional Commits specification accepts as a synonym, is ignored.
+
+With the repository's default squash commit message set to "Pull request title" (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`), the squash commit is the PR title plus `(#<number>)`, with no branch commit in its body. The PR title then decides the bump, and a breaking change is marked with `!` in it. A body typed when merging still counts, so a `BREAKING CHANGE:` footer added there works too.
+
+**Proven here** (B3, B12): `docs(Project1):`, `fix(Project1):`, `feat(Project1):` then `feat(Project1)!:` gave Project1 no change, then 1.0.2, 1.1.0 and 2.0.0, starting from 1.0.1. Its GitHub release flags the breaking change with ⚠️. In squash merges, a `BREAKING CHANGE:` footer typed in the body gave 6.0.0; a branch commit's footer kept in the default body turned a `fix` PR into 7.0.0; `BREAKING-CHANGE:` and a `!` on a branch commit gave a minor; with the "Pull request title" setting, a branch commit's footer no longer counted.
 
 #### Releases from other branches
 
@@ -190,8 +217,8 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 
 **How it works.**
 
--   **Who is released.** Nx finds dependents from the project graph, built from the `ProjectReference` items. With `release.version.updateDependents` at its default, `always`, a dependent is released whenever one of its dependencies is, even if its own code did not change.
--   **Bump size.** A dependent gets **one** bump, the highest of its reasons. Those reasons are "a dependency was bumped" (a patch), plus the commits that affect it. A commit in Project1 also affects Project2, so the commit scope matters:
+-   **Who is released.** Nx finds dependents from the project graph, built from the `ProjectReference` items. With `release.version.updateDependents` at its default, `always`, a dependent is released whenever one of its dependencies is, even if its own code did not change. This is transitive: a dependent of a dependent is released too.
+-   **Bump size.** A dependent gets **one** bump, the highest of its reasons, even when it is reached through several paths (Project4 depends on Project1 directly and through Project2). Those reasons are "a dependency was bumped" (a patch), plus the commits that affect it. A commit in Project1 also affects Project2, so the commit scope matters:
 
     | Commit in Project1 only | Project1 | Project2                         |
     | ----------------------- | -------- | -------------------------------- |
@@ -209,7 +236,7 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 -   **Set a version for every package**, not only the released ones: the workflow's "Read each package version from its latest tag" step does it from the tags reachable from the commit.
 -   **Choose the bump of dependents** with the commit scope (see the table above). To stop releasing dependents, set `release.version.updateDependents` to `never`; their next release then picks up the new dependency version.
 
-**Proven here** (B2, B3): a `fix:` in Project1 only released Project1 1.0.1 and Project2 1.1.1, which depends on Project1 1.0.1. A consumer app installing Project2 1.1.1 from the feed resolved Project1 1.0.1. `feat(Project1)!:` gave Project1 2.0.0 and Project2 1.1.2. A `fix:` touching both projects gave Project1 2.0.1 and Project2 1.1.3: one bump each, not two.
+**Proven here** (B2, B3, B10): a `fix:` in Project1 only released Project1 1.0.1 and Project2 1.1.1, which depends on Project1 1.0.1. A consumer app installing Project2 1.1.1 from the feed resolved Project1 1.0.1. `feat(Project1)!:` gave Project1 2.0.0 and Project2 1.1.2. A `fix:` touching both projects gave Project1 2.0.1 and Project2 1.1.3: one bump each, not two. With Project3 (→ Project2) and Project4 (→ Project1 and Project2), a `fix(Project1):` released all four with a patch each, Project4 once, and each `.nuspec` declared the new versions (Project4 1.0.1: Project1 4.0.1 and Project2 1.1.7). `feat(Project1)!:` then gave Project1 5.0.0 and a patch to the three others.
 
 ### 5. Safe experiments
 
@@ -217,14 +244,14 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 
 -   **The feed is the NuGet test gallery, hard-coded.** The workflow's only push uses `NUGET_SOURCE`, set to `https://apiint.nugettest.org/v3/index.json`, and both login steps ask int.nugettest.org for a key. The Trusted Publishing policy exists only on that gallery, so the workflow cannot get a key for nuget.org.
 -   **No stored key.** The `NuGet/login` step trades the job's GitHub OIDC token (`id-token: write`) for a NuGet API key valid for one hour. The policy only accepts tokens from this repository's `release.yml`, matched by the GitHub IDs of the owner and the repository. The repository has no secret, and the workflow reads none besides `GITHUB_TOKEN`.
--   **Fail before tagging.** The login runs before `nx release`, so a login failure stops the run before any tag or GitHub release exists. `concurrency: release` queues a second run instead of letting two runs tag at once.
+-   **Fail before tagging.** The login runs before `nx release`, and so does "Validate before tagging", which packs the planned versions with package validation ([chapter 11](#11-package-quality)). A failure of either stops the run before any tag or GitHub release exists. `concurrency: release` queues a second run instead of letting two runs tag at once.
 -   **Tags first, then packages, with a retry.** A failure after `nx release`, at build, pack or push, leaves tags and GitHub releases without packages, never packages without tags. The job summary then lists the tags that reached GitHub, and the command that finishes the publish:
 
     ```bash
     gh workflow run release.yml -f dry-run=false -f publish-tags="Project1@v3.0.2 Project2@v1.1.5"
     ```
 
-    This publish-only mode skips `nx release`. It checks out the commit the tags point to (all the tags must point to one commit), then builds, packs and pushes those versions. It pushes with `--skip-duplicate`, so it can finish a partial push and be run again safely. With `-f dry-run=true`, it packs without logging in, and uploads the packages as a run artifact.
+    This publish-only mode skips `nx release`. It checks out the commit the tags point to (all the tags must point to one commit), then builds, packs and pushes those versions. It pushes with `--skip-duplicate`, so it can finish a partial push and be run again safely. With `-f dry-run=true`, it packs without logging in, and uploads the packages as a run artifact. "Re-run failed jobs" is no substitute: see [chapter 9](#9-failure-handling).
 -   **Dry run by default.** The `dry-run` input defaults to `true`. It runs `nx release --skip-publish --dry-run`, and skips the login, build, pack and push steps. The run computes and logs the versions, and creates nothing.
 -   **Undo.** `gh release delete <tag> --cleanup-tag --yes` deletes a GitHub release and its tag. This works because the repository's immutable releases setting is off. Running the workflow again recreates them.
 -   **Limits of the undo.**
@@ -250,28 +277,110 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 
 ### 6. Adding a package
 
-_Not proven yet._
+**How it works.** A new package needs no change to the workflow or to `nx.json`:
+
+-   `@nx/dotnet` turns the new `.csproj` into an Nx project, and `release.projects` (`packages/**`) includes it.
+-   The version step reads the projects from the tags reachable from the commit, and the pack step finds the `.csproj` by name (`git ls-files "packages/**/<Project>.csproj"`).
+-   Before its baseline tag exists, `nx release` fails for every project, with `No git tags matching pattern "{projectName}@v{version}" for project "Project3"`. After the tag, the new project has nothing to release until a commit changes it.
+-   The trusted publishing policy covers new package IDs that match its glob: the first push of `ZeDTK.ReleaseLab.Project3` was accepted.
+
+**In another repository.** Follow [Adding a package](#adding-a-package): name the project like its `.csproj`, add it to the solution, push a baseline tag on the commit that adds it, and publish that baseline with `-f publish-tags=...`. Give the trusted publishing policy a glob on your package ID prefix, with the scope "Push new packages and package versions", so that a new package needs no policy change.
+
+**Proven here** (B9, B10): Project3 (→ Project2) and Project4 (→ Project1 and Project2) were added with `feat(<Project>): add <Project>` commits. The dry run failed on the missing tag until `Project3@v1.0.0` existed, then found no change. The baselines were published by publish-only runs: Project3 1.0.0 declares Project2 1.1.6, the version on the feed. A `fix(Project3):` then released only Project3 1.0.1.
 
 ### 7. Pull request and merge flow
 
-_Not proven yet._
+**How it works.** Nx computes the bump from the commits that reach `main` since each project's latest tag, so the merge method decides which messages count:
+
+| Merge method | Commits on `main`                                            | What decides the bump                                                                   |
+| ------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Squash       | one commit: the PR title, plus a body                        | the PR title, and any `BREAKING CHANGE:` in the body (see [chapter 3](#3-commit-messages-decide-the-bump)) |
+| Merge commit | every branch commit, plus `Merge pull request #… from …`     | every branch commit; the merge commit and non-conventional messages are ignored          |
+
+Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
+
+**In another repository.** Choose one merge method, and disable the others in the repository settings:
+
+-   **Squash (recommended).** One reviewed line, the PR title, decides the bump, and work-in-progress commits on the branch do not matter. Set the default squash commit message to "Pull request title" ([Conventions](#conventions)), and check PR titles: a workflow that lints the title against the Conventional Commits types and the Nx project names would catch a wrong type or scope before the merge. The lab has no such check yet.
+-   **Merge commit.** Every branch commit must follow the convention, and its type counts: a `feat` lost in a long branch still gives a minor. A commit-message lint (commitlint) on the branch is then needed.
+
+**Proven here** (B11): the same three branch commits (`fix(Project2):`, `feat(Project2):`, `update lab file`) gave Project2 a **patch** when squash-merged with the title `fix(Project2): squash variant`, although the default body listed the `feat`, and a **minor** when merged with a merge commit. In both cases Project3 and Project4 got a patch, and Project1 nothing.
 
 ### 8. Reverts and dependency updates
 
-_Not proven yet._
+**How it works.**
+
+-   **Reverts.** `git revert` writes `Revert "<original subject>"` with the body `This reverts commit <sha>.` Nx turns a commit with that body into the type `revert`, which gives no bump. It does **not** remove the reverted commit: if both are unreleased, the original commit still bumps (a `fix` and its revert gave a patch).
+-   **Shared dependency versions.** `Directory.Packages.props` is an input of every project's `build:release` target, so a `fix:` that changes a version there releases every package, even if only one package uses the dependency. The commit scope then caps the others at a patch.
+-   **Dependabot.** Its `commit-message.prefix` sets the type. With `prefix: fix`, the PRs are titled `fix: Bump <package> from <old> to <new>`. For NuGet, `include: scope` added **no** scope, so the commit counts fully for every affected project: a patch for all of them. With Dependabot's default `chore(deps):`, an update releases nothing.
+
+**In another repository.**
+
+-   **Revert a released change with a `fix(<Project>): revert <subject>` commit**, with a body that explains why and does not contain "This reverts commit", so that consumers get a new version without the change. Use `git revert` only for a change not released yet, knowing that the reverted commit still counts.
+-   **Decide whether a dependency update releases every package.** The lab keeps it: a version in `Directory.Packages.props` is a build input of every package. To narrow it, override the `build:release` inputs in `nx.json` without `{workspaceRoot}/Directory.Packages.props`; verified locally, the file then counts for no project, not even the one that uses the package, so its updates release nothing.
+-   **Release runtime dependency updates as `fix`.** Set Dependabot's `commit-message.prefix` to `fix` for NuGet, and squash-merge its PRs.
+-   **Tooling updates** (TUnit, Roslynator, SourceLink): with `fix`, each one releases every package; with `chore`, runtime updates release nothing. Two `nuget` entries for the same directory, one per prefix, are refused: Dependabot requires entries for one ecosystem and target branch not to overlap in directories. Moving the test-only versions into a nested `Directory.Packages.props` next to the tests (importing the root one with `GetPathOfFileAbove`) builds, and that file counts for no released package, so it could get its own entry with `prefix: chore`. Whether Dependabot updates such a nested file is still to verify, and the decision is still to take. Analyzers and SourceLink run in the packages' own build, and would stay in the root file.
+
+**Proven here** (B13, B14, B15): `git revert` of the released fix in Project1 7.1.1 released nothing, so 7.1.1, with the reverted change, stayed the latest version; `fix(Project1): revert ...` gave 7.1.3. Adding `Microsoft.Extensions.Logging.Abstractions` to Project2 with `feat(Project2):` also gave Project1 a patch; bumping it with `fix(Project2):` released all four packages. Dependabot's `fix: Bump Microsoft.Extensions.Logging.Abstractions from 8.0.1 to 11.0.0`, squash-merged, released all four with a patch; the same change as `chore(deps):` released nothing.
 
 ### 9. Failure handling
 
-_Not proven yet._
+**How it works.**
+
+-   **Re-running a failed job.** A re-run uses the first attempt's commit and inputs. If that attempt already tagged the commit, `nx release` finds nothing to release, and the run would succeed without publishing. "Check that a re-run released something" fails such a re-run (`github.run_attempt > 1`, no tag created, release tags on `HEAD`), and writes the publish-only command to the job summary. A re-run of a run that tagged nothing behaves as a new run.
+-   **`main` moves during a release.** Nx pushes with `git push --follow-tags --no-verify --atomic`. If `main` moved since the checkout, the push is rejected (`atomic push failed for ref refs/heads/main`, `fetch first`), and with `--atomic`, no tag reaches GitHub. Nx stops before creating the GitHub releases, and "Explain how to finish the publish" says no tag reached GitHub. A **new** run, on the new `HEAD`, releases normally; a re-run would check out the old commit again.
+-   **The feed has not indexed the previous release yet.** Package validation restores each package's previous version from the feed. A run started a few minutes after a release can fail at restore with `NU1102: Unable to find package ... with version (= <the version just released>)`. "Validate before tagging" runs this restore before `nx release`, so the run stops with nothing created; run it again a few minutes later. A cache-busted request to the feed can list the version before the runner's restore sees it.
+
+**In another repository.**
+
+-   Keep the "Check that a re-run released something" step: without it, a re-run of a failed publish goes green with nothing published.
+-   After a rejected push, start a new run, not a re-run.
+-   Leave a few minutes between two releases, or add a wait on the previous versions before "Validate before tagging".
+
+**Proven here** (B16, B17, and B20, B23): after a run stopped on purpose after `nx release`, "Re-run failed jobs" first went green with `0 package(s) to push`; with the check, it failed with `Attempt 2 released nothing: this commit already carries Project1@v7.1.7 Project2@v1.3.3 Project3@v1.0.15 Project4@v1.0.14`, and the publish-only retry pushed all four. A `docs:` commit pushed during a 120 s wait got the push rejected, with no tag or release; a new run then released. Three runs started minutes after a release failed on NU1102: once after tagging (before the validation step existed), twice before tagging.
 
 ### 10. Production protections
 
-_Not proven yet._
+_Partly proven._ The rulesets and immutable releases (B19) are not run yet, and the stable approval gate (B25) is waiting for its first approval.
+
+**How it works.**
+
+-   **The trusted publishing policy** names the repository owner and the repository by GitHub ID, and the workflow file. A token from another workflow of the same repository is refused: `Token exchange failed (HTTP 401) ... Workflow mismatch for policy 'dotnet-monorepo-release-lab': expected 'release.yml', actual 'policy-check.yml'`. Whether a fork is refused is still to check.
+-   **The approval gate.** The release job sets `environment: ${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}`. A real run from `main` (publish-only included) waits for a reviewer of the `nuget-stable` environment before the job starts, so before any tag exists. An empty name means no environment: dry runs and betas start at once. The policy, which has no environment, still accepts the betas' login. Whether it accepts the token of a job in `nuget-stable`, and whether a policy can require that environment, is still to observe.
+
+**In another repository.** Keep the policy restricted to the workflow file and the package ID prefix, and create a `nuget-stable` environment with required reviewers. The rest of this chapter waits for B19 and B25.
+
+**Proven here** (B18, B25, partly): the other workflow was refused by the policy. A dry run on `main` and a beta run did not wait; a stable run on `main` is waiting for approval, with no tag created.
 
 ### 11. Package quality
 
-_Not proven yet._
+**How it works.**
+
+-   **API compatibility.** The version step sets `LAB_BASELINE_<Project>` to the highest stable tag below the package's version, with the same major, and `Directory.Build.props` turns on `EnablePackageValidation` with it as `PackageValidationBaselineVersion`. Packing fails with `CP0002` (and the other `CP` errors) when a `fix` or a `feat` breaks the public API. A new major has no baseline, so it may break. The baseline package is restored from the feed (`nuget.config` maps `ZeDTK.ReleaseLab.*` to the test gallery), so the Build step restores again after the version step.
+-   **Before tagging.** [tools/nx-release/plan-versions.js](tools/nx-release/plan-versions.js) calls Nx's programmatic `releaseVersion` with `dryRun: true`, and `gitCommit`, `gitTag` and `stageChanges` set to `false` (without all three, Nx refuses the `release.git` section of `nx.json`). It reads `projectsVersionData[project].newVersion` and writes the planned versions and their baselines. "Validate before tagging" builds and packs each project to be released at its planned version, before `nx release`. Its dry run creates no tag and changes no file, and gives the same versions as `nx release --dry-run`.
+-   **Reproducibility.** `ContinuousIntegrationBuild` is `true` on GitHub Actions, so builds are deterministic and the PDBs carry `/_/` paths instead of the runner's. SourceLink (`Microsoft.SourceLink.GitHub`) and symbol packages (`.snupkg`) were already on.
+-   **Multi-targeting.** `TargetFrameworks` in `Directory.Build.props`. Each `.nuspec` gets one dependency group per framework, each declaring the new versions of the package's dependencies. The SDK prunes a dependency the framework already provides from that framework's group (`Microsoft.Extensions.Logging.Abstractions` appears only under `net10.0`).
+-   **Release notes.** `PackageReleaseNotes` is the URL of the package's GitHub release, set only when the version comes from a tag. A dependent released only by the cascade has a short release: "Updated Project1 to 8.2.1".
+
+**In another repository.**
+
+-   **Validate before tagging, not only at pack time.** A validation failure after tagging leaves tags and releases for versions that cannot be packed: the publish-only retry rebuilds the same commit and fails again, and with immutable releases the tags cannot be deleted.
+-   **Make the feed a package source**, mapped to your prefix, and publish every baseline: validation needs the previous version of each released package.
+-   **Leave time for the feed to index a release** before the next one ([chapter 9](#9-failure-handling)).
+-   **Check a published package** with [dotnet-validate](https://github.com/dotnet/dotnet-validate): `dotnet validate package local <file>.nupkg`, with the `.snupkg` next to it (otherwise every check reports "Missing Symbols").
+-   **Adding a target framework** is a `feat:` on a root file: every package gets a minor.
+
+**Proven here** (B20 to B23):
+
+-   With validation on, `fix(Project1): remove Greeter.Shout` failed at pack with `CP0002: Member 'string Project1.Greeter.Shout(string)' exists on [Baseline] ...`, after tagging; the retry failed the same way, and the run was undone by deleting its four tags and releases. With "Validate before tagging", the same commit failed before `nx release`: 202 tag refs and 96 releases before and after, nothing new on the feed. `feat(Project1)!:` with the same removal gave 8.0.0, unvalidated.
+-   `dotnet-validate` found Project3 1.0.0, built after the CI build fix, deterministic with valid SourceLink and compiler flags, and Project1 3.0.2, built before it, non-deterministic. The gallery lists "Download symbols" for each version.
+-   `feat: target net10.0 and net11.0` released every package with a minor, each `.nuspec` with a `net10.0` and a `net11.0` group.
+-   Project1 8.2.1's `<releaseNotes>` is `https://github.com/zedtk/dotnet-monorepo-release-lab/releases/tag/Project1@v8.2.1`, shown on its gallery page.
 
 ### 12. Consuming betas
 
-_Not proven yet._
+**How it works.** NuGet ignores pre-release versions unless asked: `dotnet add package` without `--prerelease` takes the latest stable version. With `--prerelease`, it takes the highest version, which is a beta only if one is above the latest stable. A dependent's beta declares the matching beta of its dependencies (`applyPreidToDependents`, [Releases from other branches](#releases-from-other-branches)), so pinning a dependent's beta brings the dependency's beta too.
+
+**In another repository.** Nothing to set up beyond [Releases from other branches](#releases-from-other-branches). Tell consumers to pin a beta explicitly (`--version <beta>`): `--prerelease` alone may give another branch's beta, or a stable version once `main` has released past it.
+
+**Proven here** (B24): after betas from `feature/b24`, a `net11.0` console app got Project2 1.4.1 without `--prerelease`, 1.4.2-beta-feature-b24.0 with it, and, pinned to that beta, Project1 8.3.0-beta-feature-b24.0 as a transitive dependency.

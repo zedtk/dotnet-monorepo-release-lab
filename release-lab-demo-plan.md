@@ -272,10 +272,24 @@ Tags-first means a failed publish leaves tags and GitHub releases without packag
 
 Optional: run the retry command with `-f dry-run=true` first. It packs without logging in or pushing, and uploads `artifacts/` as the `packages` artifact of the run. **Done** ([47071921625](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071921625)): no login or push step ran, and the `packages` artifact (27,918 bytes) held the four Project1 3.0.2 and Project2 1.1.5 files, with Project2 declaring Project1 3.0.2. The feed did not change.
 
+### B8. Beta releases from a branch
+
+Stable releases stay `main`-only; a run started on another branch releases betas with the preid `beta-<slug>` (README, "Releases from other branches"). The preid of `feature/beta-lab` is `beta-feature-beta-lab`. Versions below are "next minor" and "next patch": recompute them from the latest stable tags (3.0.2 and 1.1.5 when this was written). A local dry run with local tags (deleted afterwards) gave the versions expected in steps 1 to 3.
+
+1. [ ] On a branch `feature/beta-lab`, a `feat(Project1):` commit, then a real run started on that branch: `gh workflow run release.yml --ref feature/beta-lab -f dry-run=false`. Expected:
+    -   `Project1@v<next minor>-beta-feature-beta-lab.0`
+    -   Project2 cascaded to `<next patch>-beta-feature-beta-lab.0`
+    -   both GitHub releases marked as pre-releases
+    -   both packages on the feed as pre-release versions
+    -   Project2's `.nuspec` depends on the Project1 beta
+2. [ ] A `feat(Project1)!:` commit on the same branch, then a real run. Expected: counter `.1` for both projects, with no new major (Nx's counter rule: once a branch has a beta, the next releases only increment the counter).
+3. [ ] Merge the branch into `main`, then a real run on `main`. Expected: stable versions computed from the last stable tags, with no beta in the new versions: a major for Project1 because of the `!`, a patch for Project2.
+4. [ ] On `main`, check that the version step ignores the merged beta tags: the stable Project1 version of step 3 is the one in Project2's `.nuspec`, and the step logs only stable versions.
+
 ## C. Document
 
 -   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 5 (from B1 to B5).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B experiments are ticked, and the log has a row for each run.
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B7 are ticked (B8 is still to run), and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. All answered, next to each point:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -300,3 +314,6 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | B7 (failed run)    | [47071680218](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071680218) (`fail-before-push=true`) | `Project1@v3.0.2`, `Project2@v1.1.5` | none | n/a | yes |
 | B7 (retry)         | [47072116386](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47072116386) (publish-only; dry run before it: [47071921625](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071921625)) | none | `ZeDTK.ReleaseLab.Project1` 3.0.2, `ZeDTK.ReleaseLab.Project2` 1.1.5 | `ZeDTK.ReleaseLab.Project1` 3.0.2 | yes |
 | B7 (second retry)  | [47072303122](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47072303122) (publish-only) | none | none: both skipped as duplicates | n/a | yes |
+| B8 (first beta)    | to run (`--ref feature/beta-lab`) | | | | |
+| B8 (counter)       | to run (`--ref feature/beta-lab`) | | | | |
+| B8 (merged, `main`) | to run | | | | |

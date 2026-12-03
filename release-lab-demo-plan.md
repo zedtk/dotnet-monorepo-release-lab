@@ -150,6 +150,8 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
 
 ## B. Run the experiments
 
+**Run B19 last**, after every other experiment, B25 included. Immutable releases cannot be undone for releases created while they are on, and their tag names can never be reused, so the experiments that delete or replay releases (B5's undo, B20's recovery) must come before it. Run B24 after B8.
+
 For each experiment:
 
 1. Commit the change.
@@ -286,11 +288,251 @@ Stable releases stay `main`-only; a run started on another branch releases betas
 3. [ ] Merge the branch into `main`, then a real run on `main`. Expected: stable versions computed from the last stable tags, with no beta in the new versions: a major for Project1 because of the `!`, a patch for Project2.
 4. [ ] On `main`, check that the version step ignores the merged beta tags: the stable Project1 version of step 3 is the one in Project2's `.nuspec`, and the step logs only stable versions.
 
+### B9. Add a package (behavior 6)
+
+Proves the README's "Adding a package" rules on a real package. Project3 depends on Project2, so the graph becomes Project1 ← Project2 ← Project3.
+
+1. [ ] Add `packages/project3/src/Project3.csproj`, on the same pattern as `Project2.csproj`:
+    -   `<PackageId>ZeDTK.ReleaseLab.Project3</PackageId>`, with its own title and description, and `<IsPackable>true</IsPackable>`
+    -   a `ProjectReference` to `..\..\project2\src\Project2.csproj`
+    -   its own `README.md` (packed by `Directory.Build.props`), and a `Lab.cs` for later lab changes
+    -   added to the solution: `dotnet sln DotnetMonorepoReleaseLab.sln add packages/project3/src/Project3.csproj`
+
+    Check that `npx nx show projects` lists `Project3` (the Nx name must equal the `.csproj` file name), then commit `feat(Project3): add Project3`.
+2. [ ] Dry run. Expected: it fails with `No git tags matching pattern "{projectName}@v{version}"`, naming Project3.
+3. [ ] Create the baseline on that commit and push it: `git tag -a Project3@v1.0.0 -m "Baseline 1.0.0" && git push origin Project3@v1.0.0`. Dry run again. Expected: no change for any project. **To observe:** the commit also changed `DotnetMonorepoReleaseLab.sln`, a root file; B3 did not list it among the task inputs, so Project1 and Project2 should not count it.
+4. [ ] Publish the baseline, as for the other baselines: `gh workflow run release.yml -f dry-run=false -f publish-tags="Project3@v1.0.0"`. Expected:
+    -   only `ZeDTK.ReleaseLab.Project3` 1.0.0 pushed, no new tag or GitHub release
+    -   its `.nuspec` depends on Project2's latest version
+    -   **To observe:** the trusted publishing policy accepts the first push of a new package ID (its scope is "Push new packages and package versions", glob `ZeDTK.ReleaseLab.*`)
+5. [ ] A `fix(Project3):` commit, dry run, then a real run. Expected: only Project3 is released, at its next patch (1.0.1). Project1 and Project2 are not tagged or packed.
+6. [ ] README update: chapter 6, "Adding a package", and the "Adding a package" rules if a step differed (for example `dotnet sln add`, or the policy's handling of a new ID).
+
+### B10. Transitive and diamond dependencies (behavior 4)
+
+Adds Project4, which depends on both Project1 and Project2. The graph is then Project1 ← Project2 ← Project3, plus Project4 ← Project1 and Project4 ← Project2: Project3 is two levels away from Project1, and Project4 is reached through two paths.
+
+1. [ ] Add `packages/project4/src/Project4.csproj` as in B9 (package ID `ZeDTK.ReleaseLab.Project4`, own `README.md` and `Lab.cs`, added to the solution), with a `ProjectReference` to Project1 and one to Project2. Commit `feat(Project4): add Project4`, push the baseline tag `Project4@v1.0.0` on that commit, and publish it with `-f publish-tags="Project4@v1.0.0"`. Check that its `.nuspec` declares the latest Project1 and Project2 versions.
+2. [ ] `fix(Project1):` commit, dry run, then a real run. Expected:
+    -   Project1 next patch
+    -   Project2, Project3 and Project4 each their next patch. **To verify:** Project3, two levels away, is released too (`updateDependents: always` follows the graph transitively).
+    -   Project4 bumped **once**, although it is reached through two paths: Nx logs several reasons, all giving the same version
+    -   four tags, four GitHub releases, four packages
+3. [ ] Check every `.nuspec`: Project2 → new Project1; Project3 → new Project2; Project4 → new Project1 **and** new Project2.
+4. [ ] `feat(Project1)!:` commit, dry run, then a real run. Expected: Project1 next major; Project2, Project3 and Project4 a patch each (the scope keeps the cascade at a patch, B3). Project4's patch then requires the new Project1 major, the trade-off described in chapter 4.
+5. [ ] README update: chapter 4, "Dependency cascade" (transitive dependents, and one bump for a diamond).
+
+### B11. Pull request flow: squash vs merge commit (behavior 7)
+
+The bump is computed from the commits that reach `main`. The merge method decides which ones those are. Check first that the repository allows both methods: `gh repo view --json squashMergeAllowed,mergeCommitAllowed`.
+
+1. [ ] **Variant a, squash.** A branch `lab/b11-squash` from `main`, with three commits touching Project2: a `fix(Project2):`, a `feat(Project2):`, and one non-conventional message (`update lab file`). Open it as a PR, and squash-merge it with the title `fix(Project2): squash variant`: `gh pr merge <n> --squash --subject "fix(Project2): squash variant"`. Keep GitHub's default commit body (the list of the branch commits).
+2. [ ] On `main`: dry run, then a real run. Expected:
+    -   Project2 next **patch**: only the PR title counts
+    -   Project3 and Project4 a patch (cascade); Project1 unchanged
+    -   **To observe:** the `* feat(Project2): …` line of the default body does not count (Nx reads the type from the first line)
+3. [ ] **Variant b, merge commit.** A branch `lab/b11-merge` from the new `main`, with the same three kinds of commits, merged with a merge commit: `gh pr merge <n> --merge`.
+4. [ ] On `main`: dry run, then a real run. Expected:
+    -   Project2 next **minor**: the branch commits reach `main` as they are, and the `feat` counts
+    -   the non-conventional commit and the `Merge pull request #…` commit are ignored
+    -   Project3 and Project4 a patch; Project1 unchanged
+5. [ ] Record which merge method the lab recommends, and whether PR titles (squash) or branch commits (merge commit) need a check, for example a workflow that lints them against the Nx project names.
+6. [ ] README update: chapter 7, "Pull request and merge flow".
+
+### B12. `BREAKING CHANGE:` footer (behavior 3)
+
+1. [ ] A branch with one change in Project1, opened as a PR, squash-merged with the title `feat(Project1): footer variant` (no `!`) and a body ending with the footer, after a blank line:
+
+    ```bash
+    gh pr merge <n> --squash --subject "feat(Project1): footer variant" \
+      --body "$(printf 'Lab change.\n\nBREAKING CHANGE: Greeter output changes.')"
+    ```
+
+2. [ ] Dry run, then a real run. Expected: Project1 next **major**; Project2, Project3 and Project4 a patch.
+3. [ ] **To observe:** whether GitHub's default squash body (the list of the branch commits) can trigger a major by accident. A second PR with two commits in Project1: a `fix(Project1):`, and a commit whose own body ends with a `BREAKING CHANGE:` footer (as if the branch once had a breaking change, later undone). Squash-merge it with the title `fix(Project1): default body variant` and **no** `--body`, after reading the body GitHub proposes. Dry run, then a real run. If the footer survives in the body, Project1 gets a major: record it, and whether to set the repository's squash commit message to the PR description or to blank (`squash_merge_commit_message`: `PR_BODY` or `BLANK`).
+4. [ ] README update: chapter 3, "Commit messages decide the bump" (the footer in a squash body, and the repository setting if one is recommended).
+
+### B13. Revert of a released fix (behavior 8)
+
+`git revert` of a commit that appends to `Lab.cs` would conflict with the later appends, so each fix below adds its own file.
+
+1. [ ] A `fix(Project1):` commit that adds `packages/project1/src/RevertLab.cs` (a comment only), then a real run. Expected: Project1 next patch, and its dependents a patch.
+2. [ ] `git revert <sha of that commit>`, keeping the default message (`Revert "fix(Project1): …"`, body `This reverts commit <sha>.`), pushed to `main`. Dry run, then a real run. Expected: **no release**: Nx gives the `revert` type no bump.
+3. [ ] Alternative convention: another released `fix(Project1):` commit that adds `packages/project1/src/RevertLab2.cs` (real run as in step 1), then undo it with `git revert --no-commit <sha>`, committed as `fix(Project1): revert <subject>`, with a body that explains why and does not contain "This reverts commit". Dry run, then a real run. Expected: Project1 next patch, and its dependents a patch.
+4. [ ] **To observe** (local dry run on a throwaway branch, never pushed): a `fix(Project1):` and its `git revert`, both since the latest tag. Nx is expected to drop both, so nothing is released.
+5. [ ] Record the convention, for example: `git revert` for a change not released yet, `fix(<Project>): revert …` for a released one, so that consumers get a new version without it.
+6. [ ] README update: chapter 8, "Reverts and dependency updates".
+
+### B14. A `fix:` in a shared root file (behavior 8)
+
+1. [ ] Add a NuGet dependency used only by Project2: an old version of a small package, for example `Microsoft.Extensions.Logging.Abstractions` 8.0.0, as a `<PackageVersion>` in `Directory.Packages.props` and a `<PackageReference>` in `Project2.csproj`. Commit `feat(Project2): depend on Microsoft.Extensions.Logging.Abstractions`, dry run, then a real run. Expected:
+    -   Project2 next minor, and its `.nuspec` declares the package
+    -   **To observe:** the commit also changes `Directory.Packages.props`, a root file, so Project1 should get a patch too (B3); Project3 and Project4 a patch
+2. [ ] Bump the package in `Directory.Packages.props` to a newer version that is **still not the latest** (B15 needs an outdated version), with `fix(Project2): bump Microsoft.Extensions.Logging.Abstractions`. Dry run, then a real run.
+3. [ ] **To observe:** which projects are released. Expected from B3: every project, because root files count for all of them. Project2 gets the commit directly; the others count it as indirect, so it is capped at a patch by the scope.
+4. [ ] Record whether to accept this, or to narrow it, and the trade-off. For example, keeping `Directory.Packages.props` out of the inputs Nx counts for each project (**to verify** that `@nx/dotnet`'s inferred inputs can be overridden in `nx.json`) stops the extra releases. But a version bump then releases nothing, not even the projects that use the package, unless the same commit also touches them.
+5. [ ] README update: chapter 8, "Reverts and dependency updates", and the "Root files count for every project" paragraph of chapter 3 if the lab narrows it.
+
+### B15. Dependabot updates (behavior 8)
+
+1. [ ] Add `.github/dependabot.yml`, committed as `ci: add Dependabot` (not a project input, so it releases nothing):
+
+    ```yaml
+    version: 2
+    updates:
+      - package-ecosystem: nuget
+        directory: /
+        schedule:
+          interval: weekly
+        commit-message:
+          prefix: fix
+          include: scope
+      - package-ecosystem: github-actions
+        directory: /
+        schedule:
+          interval: weekly
+        commit-message:
+          prefix: fix
+          include: scope
+    ```
+
+    Updates then arrive as `fix(deps): …`. The `deps` scope is not a project name, so these commits count as indirect for every project, which caps them at a patch.
+2. [ ] Make sure an outdated dependency exists (B14's package, kept on an old version), and trigger a check: Insights → Dependency graph → Dependabot → "Check for updates" (pushing the file also starts one).
+3. [ ] Squash-merge the PR for B14's package (`gh pr merge <n> --squash`). Dry run, then a real run. Expected: the projects using it get a patch, plus whatever B14 found for the other projects.
+4. [ ] **To observe:** the other PRs Dependabot opens. The test and analyzer packages (TUnit, Roslynator, SourceLink) are in `Directory.Packages.props` too, so with the `fix` prefix, merging one of them releases every package. Do not merge them here; record how to handle them: a `chore` prefix for them (Dependabot's `prefix-development`, if it classifies them as development dependencies; **to verify**), a group, or an `ignore` rule.
+5. [ ] Compare with Dependabot's default `chore(deps):` prefix: on a throwaway local branch, commit the same change as `chore(deps): …` and run a local dry run. Expected: nothing to release. Do not push it.
+6. [ ] README update: chapter 8, "Reverts and dependency updates".
+
+### B16. "Re-run failed jobs" after a failed publish (behavior 9)
+
+A re-run keeps the run's inputs and its commit. With `fail-before-push=true`, the re-run would fail again at "Simulate a failed publish", which is not what a re-run after a transient failure looks like.
+
+1. [ ] Make the simulated failure transient: add `github.run_attempt == 1` to the condition of "Simulate a failed publish". Check `release.yml` with actionlint, and commit `ci: simulate a failed publish on the first attempt only`.
+2. [ ] A `fix(Project1):` commit, then `gh workflow run release.yml -f dry-run=false -f fail-before-push=true`. Expected: as in B7, the job fails right after `nx release`, with tags and GitHub releases for Project1 and its dependents, and no package.
+3. [ ] "Re-run failed jobs": `gh run rerun --failed <id>`. **To verify:** the re-run goes green but publishes nothing. The tags now exist on the remote, so `nx release` finds nothing to release, no tag is added, and `0 package(s) to push`. The packages are then missing with no failure to show it.
+4. [ ] Fix `release.yml`: in normal mode (`publish-tags` empty), when the run is not a dry run, `github.run_attempt > 1` and no tag was created by the run, fail with an `::error::`. Write the `publish-tags` retry command to the job summary, with the release tags on `HEAD` (`git tag --points-at HEAD -l '*@v*'`) and the same `--ref` rule as "Explain how to finish the publish". Make sure that step does not also write its "No tag of this run reached GitHub" message for this case. A re-run of a successful run fails the same way; its retry only skips duplicates. Check with actionlint, and commit `ci: fail a re-run that finds nothing to release`.
+5. [ ] Repeat steps 2 and 3 with a new `fix(Project1):` commit. Expected: the re-run fails with the `::error::`, and its summary gives the retry command with the tags of Project1, Project2, Project3 and Project4.
+6. [ ] Run that retry command. Expected: the four packages are published, and each `.nuspec` points to the new versions of its dependencies.
+7. [ ] README update: chapter 9, "Failure handling", and chapter 5 ("Tags first, then packages, with a retry") for the re-run case.
+
+### B17. `main` moves during a release (behavior 9)
+
+1. [ ] Add a lab-only input `wait-before-release` (`type: number`, default 0, described as lab only), and a step just before "Create release and tags", in normal mode only, that runs `sleep` for that many seconds when it is above 0. Check with actionlint, and commit `ci: add a lab-only wait before nx release`.
+2. [ ] A `fix(Project1):` commit, then `gh workflow run release.yml -f dry-run=false -f wait-before-release=120`. During the wait, push a `docs:` commit to `main`.
+3. [ ] **To observe:**
+    -   Nx's `git push --follow-tags --no-verify --atomic` is rejected, because the runner's `main` is behind the remote one
+    -   with `--atomic`, no tag reaches GitHub, and Nx stops before creating the GitHub releases
+    -   the job summary says that no tag of this run reached GitHub
+4. [ ] Start a **new** run (`gh workflow run release.yml -f dry-run=false`), not a re-run, which would check out the old commit again. Expected: the release succeeds on the new `HEAD`: Project1 next patch, its dependents a patch, all packages pushed.
+5. [ ] README update: chapter 9, "Failure handling".
+
+### B18. Trusted publishing policy limits (behavior 10)
+
+No package is pushed in this experiment.
+
+1. [ ] Add a temporary workflow `.github/workflows/policy-check.yml`: `workflow_dispatch` only, `permissions: { contents: read, id-token: write }`, one job that only runs `NuGet/login@v1` with the same inputs as `release.yml` (`user`, `token-service-url`, `audience`). Check it with actionlint, and commit `ci: add a temporary trusted publishing policy check`.
+2. [ ] `gh workflow run policy-check.yml`. **To verify:** the login is refused, because the policy names `release.yml`. Record the exact error.
+3. [ ] From a fork in a personal account (`gh repo fork zedtk/dotnet-monorepo-release-lab --clone=false`, then enable Actions in the fork), run the same workflow. Expected: refused, because the repository owner and repository IDs differ. Record the error, then delete the fork.
+4. [ ] Delete `policy-check.yml` (`ci: remove the policy check`).
+5. [ ] README update: chapter 10, "Production protections" (what the policy accepts and refuses).
+
+### B19. Production protections (behavior 10), run last
+
+Run it after every other experiment, B25 included: see the note at the top of section B.
+
+1. [ ] Create two repository rulesets (Settings → Rules → Rulesets, or `gh api repos/zedtk/dotnet-monorepo-release-lab/rulesets --input <file>`):
+    -   on `main`: pull request required, no force push, no deletion
+    -   on tags `*@v*`: creation restricted, no update, no deletion
+2. [ ] Turn immutable releases on: `gh api -X PUT repos/zedtk/dotnet-monorepo-release-lab/immutable-releases`, then check that `gh api repos/zedtk/dotnet-monorepo-release-lab/immutable-releases` gives `{"enabled":true}`.
+3. [ ] A PR with a `fix(Project1):` commit (a direct push to `main` should now be refused), merged, then a dry run and a real run. **To observe:**
+    -   whether `GITHUB_TOKEN` can still create and push the tags under the tag ruleset, and which bypass is needed, if any (if the push is refused, no tag reaches GitHub, as in B17)
+    -   whether Nx's push of the `main` branch passes the `main` ruleset (it moves no commit, only the tags)
+    -   that the new releases are immutable (the `immutable` field of `gh api repos/zedtk/dotnet-monorepo-release-lab/releases/tags/<tag>`)
+4. [ ] Check what the recovery paths become:
+    -   B5's undo: `gh release delete <tag> --cleanup-tag --yes` and `git push origin :refs/tags/<tag>` must fail; record each error. If a release deletion succeeds anyway, its tag name can never be used again: release the next version instead.
+    -   B7's retry: `gh workflow run release.yml -f dry-run=false -f publish-tags="<the tags of step 3>"` must still work. It writes no tag or release; expected: success, with every push skipped as a duplicate.
+5. [ ] Afterwards, turn the rulesets and immutable releases off again if a later addition to this plan needs them off. Record which releases stay immutable: those created while the setting was on.
+6. [ ] README update: chapter 10, "Production protections", and chapter 5's "Undo" and "Decide on immutable releases" points.
+
+### B20. API compatibility vs the commit type (behavior 11)
+
+A `fix:` or `feat:` must not break the public API; only a major may. NuGet package validation checks this at pack time against a baseline package.
+
+1. [ ] Enable package validation for packable projects, against the previous stable version of the same project, only when the new version has the same major:
+    -   In the version step of `release.yml`, also compute for each project the highest stable tag below its version, and set `LAB_BASELINE_<Project>` only when both have the same major.
+    -   Set `EnablePackageValidation` and `PackageValidationBaselineVersion` from it. Put them in a `Directory.Build.targets`, or condition them on the variable only: `IsPackable` is set in the `.csproj`, after `Directory.Build.props` is read, so a `'$(IsPackable)' == 'true'` condition on a property there is always false.
+    -   The baseline is downloaded from the feed: add the test gallery to `nuget.config`, with package source mapping: `ZeDTK.ReleaseLab.*` → test gallery, everything else → nuget.org.
+
+    Check `release.yml` with actionlint. Commit as `chore:` or `ci:` (`nuget.config` and the `Directory.Build.*` files are root files, B3).
+2. [ ] **To verify:** validation finds the baseline package. Locally first: `LAB_VERSION_Project1=<next patch> LAB_BASELINE_Project1=<latest stable> dotnet pack packages/project1/src/Project1.csproj -c Release -o tmp/validation` restores the baseline from the test gallery and passes.
+3. [ ] Give the next steps a method to remove: `feat(Project1): add Greeter.Shout` (`Greet` is used by the tests and Project2). Dry run, then a real run. Expected: Project1 next minor, validated against its previous version; its dependents a patch, validated too.
+4. [ ] `fix(Project1): remove Greeter.Shout`, dry run, then a real run. Expected: the pack fails with a compatibility error (CP0002), **after** the tags were created.
+5. [ ] Recover. The B7 retry alone cannot finish this release: it rebuilds the tagged commit, which fails validation again. Keeping the tags is no better: the next release would take the failed version, which has no package, as its baseline. Since immutable releases are still off (B19 runs last), undo the run as in B5: delete **all** its tags and GitHub releases. Then `git revert` the removal. Dry run. Expected: nothing to release if B13 step 4 showed that a fix and its revert cancel out; otherwise Project1 next patch: release it with a real run, which passes validation since the method is back. The feed has no package of the failed versions.
+6. [ ] The same removal as `feat(Project1)!: remove Greeter.Shout`. Dry run, then a real run. Expected: the pack passes. Project1 gets a new major, so no baseline is set; its dependents get a patch, validated against their previous versions.
+7. [ ] README update: chapter 11, "Package quality".
+
+### B21. Reproducibility, SourceLink and symbols (behavior 11)
+
+No run of its own: it checks a package published by any real run after the commit `chore: make CI builds deterministic` (for example B9's Project3 1.0.0).
+
+1. [ ] Download the `.nupkg` and its `.snupkg` from the test gallery, and run `dotnet-validate` in local mode on the `.nupkg` (`dotnet tool install -g dotnet-validate --prerelease`, then `dotnet validate package local <file>.nupkg`). Expected: deterministic build, SourceLink, symbols. **To verify:** whether local mode needs the `.snupkg` next to the `.nupkg`.
+2. [ ] For contrast, check a package built before that commit (for example Project1 3.0.2). **To observe:** whether it is reported as non-deterministic, or with runner paths.
+3. [ ] **To observe:** the test gallery accepted the `.snupkg`: the symbol package is listed for that version.
+4. [ ] README update: chapter 11, "Package quality".
+
+### B22. Multi-targeting (behavior 11)
+
+1. [ ] In `Directory.Build.props`, replace `<TargetFramework>net11.0</TargetFramework>` with `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>`. Build locally, then commit `feat: target net10.0 and net11.0`.
+2. [ ] Dry run, then a real run. Expected:
+    -   every package gets its next **minor**: an unscoped `feat` on a root file counts fully for every project
+    -   each `.nuspec` has one dependency group per framework (`net10.0` and `net11.0`), each pointing to the new versions of its dependencies
+    -   **To observe:** package validation (B20) accepts the added framework
+3. [ ] README update: chapter 11, "Package quality".
+
+### B23. Release notes (behavior 11)
+
+1. [ ] In `Directory.Build.props`, set `PackageReleaseNotes` to the GitHub release of the version being packed, only when the version comes from a tag:
+
+    ```xml
+    <PackageReleaseNotes Condition="'$(LabTagVersion)' != ''">https://github.com/zedtk/dotnet-monorepo-release-lab/releases/tag/$(MSBuildProjectName)@v$(Version)</PackageReleaseNotes>
+    ```
+
+    Commit `chore: link the release notes from the packages` (releases nothing).
+2. [ ] A `fix(Project1):` commit, dry run, then a real run. Expected: Project1 next patch, its dependents a patch.
+3. [ ] Check the URL in each `.nuspec` (`<releaseNotes>`) and on each gallery page, and that it opens the right GitHub release.
+4. [ ] **To observe:** what the GitHub release of a dependent bumped only by the cascade says (B2 saw "Updated Project1 to 1.0.1"), and whether it is useful as release notes.
+5. [ ] README update: chapter 11, "Package quality".
+
+### B24. Consuming betas (behavior 12), after B8
+
+`--prerelease` picks the highest version, pre-releases included. It gives a beta only if one is higher than the latest stable version, which is no longer true for B8's betas once `main` released after them.
+
+1. [ ] Fresh betas: on a branch `feature/b24`, a `feat(Project1):` commit, then `gh workflow run release.yml --ref feature/b24 -f dry-run=false`. Expected: Project1 `<next minor>-beta-feature-b24.0`, and Project2, Project3 and Project4 `<next patch>-beta-feature-b24.0`. Do not merge the branch; delete it afterwards (the tags stay).
+2. [ ] In a throwaway console app outside the repository, with a `nuget.config` listing the test gallery and nuget.org (Project2 depends on B14's package):
+    -   `dotnet add package ZeDTK.ReleaseLab.Project2`, without `--prerelease`. Expected: the latest stable.
+    -   The same with `--prerelease`. Expected: the latest beta, from step 1.
+    -   Pinned to a Project2 beta (`--version <beta>`), then `dotnet list package --include-transitive`. Expected: Project1 resolves to the matching Project1 beta.
+3. [ ] README update: chapter 12, "Consuming betas".
+
+### B25. Gating stable releases (behavior 10)
+
+Run it before B19.
+
+1. [ ] Create an environment `nuget-stable` with yourself as required reviewer (leave "Prevent self-review" off: you start the runs).
+2. [ ] Use it in the release job only for real runs from `main`. **To verify:** how to express it: an expression in `environment:` (for example `${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}`, if an empty name means no environment), or two jobs. Check with actionlint, and commit `ci: gate stable releases behind an approval`.
+3. [ ] **To observe:**
+    -   whether the NuGet trusted publishing policy can require that environment
+    -   whether a token from a job with an environment (its OIDC subject names the environment, not the branch) is still accepted by a policy without one
+    -   whether betas, which run without the environment, still log in; a second policy may be needed for them, and it would then also accept stable versions, so the gate would only be in the workflow
+4. [ ] A `fix(Project1):` on `main`, then a real run. Expected: the run waits for approval before the job starts, so before any tag is created. Approve it; it then releases as usual.
+5. [ ] A `fix(Project1):` on a branch, then a real run started on it. Expected: no wait; betas released.
+6. [ ] README update: chapter 10, "Production protections".
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 5 (from B1 to B5).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B7 are ticked (B8 is still to run), and the log has a row for each run.
--   [x] Record the points marked **to verify** and **to observe**, with what actually happened. All answered, next to each point:
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 5 (from B1 to B5). Behaviors 6 to 12 have placeholder chapters, to write from B9 to B25.
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B7 are ticked (B8 to B25 are still to run), and the log has a row for each run.
+-   [x] Record the points marked **to verify** and **to observe**, with what actually happened. All answered for A and B1 to B7, next to each point (B8 to B25 add new ones, to answer as they run):
     -   A3: git identity
     -   A4: annotated tags on the remote
     -   A5: MSBuild environment function
@@ -317,3 +559,42 @@ Stable releases stay `main`-only; a run started on another branch releases betas
 | B8 (first beta)    | to run (`--ref feature/beta-lab`) | | | | |
 | B8 (counter)       | to run (`--ref feature/beta-lab`) | | | | |
 | B8 (merged, `main`) | to run | | | | |
+| B9 (baseline)      | to run (`publish-tags="Project3@v1.0.0"`) | | | | |
+| B9 (fix)           | to run | | | | |
+| B10 (baseline)     | to run (`publish-tags="Project4@v1.0.0"`) | | | | |
+| B10 (fix)          | to run | | | | |
+| B10 (major)        | to run | | | | |
+| B11 (squash)       | to run | | | | |
+| B11 (merge commit) | to run | | | | |
+| B12 (footer)       | to run | | | | |
+| B12 (default squash body) | to run | | | | |
+| B13 (first fix)    | to run | | | | |
+| B13 (`Revert "…"`) | to run | | | | |
+| B13 (second fix)   | to run | | | | |
+| B13 (`fix(Project1): revert`) | to run | | | | |
+| B13 (fix and its revert) | to run (local dry run) | | | | |
+| B14 (new dependency) | to run | | | | |
+| B14 (bump)         | to run | | | | |
+| B15 (Dependabot PR) | to run | | | | |
+| B15 (`chore(deps):`) | to run (local dry run) | | | | |
+| B16 (failed run)   | to run (`fail-before-push=true`) | | | | |
+| B16 (re-run)       | to run (`gh run rerun --failed`) | | | | |
+| B16 (failed run, after the fix) | to run (`fail-before-push=true`) | | | | |
+| B16 (re-run, after the fix) | to run (`gh run rerun --failed`) | | | | |
+| B16 (retry)        | to run (publish-only) | | | | |
+| B17 (`main` moved) | to run (`wait-before-release=120`) | | | | |
+| B17 (new run)      | to run | | | | |
+| B18 (other workflow) | to run (`policy-check.yml`) | | | | |
+| B18 (fork)         | to run (`policy-check.yml` in a fork) | | | | |
+| B19                | to run (last) | | | | |
+| B19 (retry)        | to run (publish-only) | | | | |
+| B20 (new method)   | to run | | | | |
+| B20 (fix removal)  | to run | | | | |
+| B20 (recovery)     | to run | | | | |
+| B20 (major removal) | to run | | | | |
+| B21                | none (checks a package from an earlier run) | | | | |
+| B22                | to run | | | | |
+| B23                | to run | | | | |
+| B24 (betas)        | to run (`--ref feature/b24`) | | | | |
+| B25 (stable)       | to run (approval) | | | | |
+| B25 (beta)         | to run (from a branch) | | | | |

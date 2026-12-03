@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      wait-before-release:
+        description: "Lab only: seconds to wait just before nx release, to let main move during a release"
+        required: false
+        type: number
+        default: 0
 
 concurrency:
   group: release
@@ -137,6 +142,15 @@ jobs:
           user: GuyLescalier
           token-service-url: https://int.nugettest.org/api/v2/token
           audience: https://int.nugettest.org
+
+      # Lab only: leave time to push to main while the runner still has the old commit.
+      - name: Wait before nx release
+        if: ${{ inputs.publish-tags == '' && inputs.wait-before-release > 0 }}
+        env:
+          WAIT_SECONDS: ${{ inputs.wait-before-release }}
+        run: |
+          echo "Waiting ${WAIT_SECONDS}s before nx release"
+          sleep "$WAIT_SECONDS"
 
       - name: Create release and tags
         if: ${{ inputs.publish-tags == '' }}

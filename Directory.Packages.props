@@ -9,7 +9,7 @@
 
         <!-- Testing -->
         <PackageVersion Include="TUnit" Version="1.90.2" />
-        <PackageVersion Include="TUnit.Assertions" Version="1.90.2" />
+        <PackageVersion Include="TUnit.Assertions" Version="1.90.3" />
         <PackageVersion Include="TUnit.Engine" Version="1.90.2" />
 
         <!-- Code Analyzers -->

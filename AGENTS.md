@@ -1,3 +1,6 @@
+- Before choosing a commit type or scope, follow the README's Conventions section.
+- Never trigger the Release workflow without being asked.
+
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->
 

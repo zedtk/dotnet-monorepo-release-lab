@@ -44,6 +44,16 @@ These rules apply to every new package under `packages/`:
 
     A package that is not released in a run keeps the version of its latest tag, and its dependents declare that version. If the baseline was never pushed, a dependent released later points to a package that is not on the feed, and consumers cannot restore it.
 
+## Conventions
+
+These are the rules a repository must follow to reproduce this workflow. Each one links to the chapter that explains and proves it. Experiments still to run add their rules here: the merge method (B11), the revert convention (B13) and how tooling updates are released (B15).
+
+-   **The Nx project name equals the `.csproj` file name** ([Adding a package](#adding-a-package)).
+-   **A new package needs a baseline tag `<Project>@v1.0.0` before its first release** ([Adding a package](#adding-a-package)).
+-   **A commit scope is the exact Nx project name**, case-sensitive, with commas between several (`fix(Project1,Project2):`). Without a scope, every package the commit affects, dependents included, takes the full bump ([chapter 3](#3-commit-messages-decide-the-bump), [chapter 4](#4-dependency-cascade)).
+-   **Root files count for every package** (`Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`). Commit them as `chore:`, `ci:` or `docs:` unless every package should be released ([chapter 3](#3-commit-messages-decide-the-bump)).
+-   **Stable versions are released only from `main`.** Any other branch releases betas ([Releases from other branches](#releases-from-other-branches)).
+
 ## How each behavior is handled, and how to reproduce it
 
 Each chapter is written once its behavior has been proven in this repository. It explains how the behavior works, then what to set up to get the same behavior in another repository. The runs that prove it are listed in the evidence log of [release-lab-demo-plan.md](release-lab-demo-plan.md).
@@ -142,9 +152,10 @@ The **scope** decides which projects a commit counts for directly:
 
 -   **No scope**, or a scope **exactly equal** to the Nx project name, case included (`feat(Project1):`): the commit counts fully for the project.
 -   **Any other scope**, including `project1` in lower case: the commit is indirect for every project, and gives at most a patch.
+-   **Several projects:** separate their exact names with commas (`fix(Project1,Project2):`). Nx 24.1.0 splits the scope on commas and matches each name (`getCommitsRelevantToProjects` in `nx/dist/src/command-line/release/utils/shared.js`). This comes from the source, not from a run.
 -   A commit counts for every project it affects, dependents included (see [Dependency cascade](#4-dependency-cascade)).
 
-**Root files count for every project.** Nx counts a commit for every project whose task inputs include one of its files. `@nx/dotnet` adds `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig` to the inputs of its build targets, and `nx.json` adds `Directory.Build.props` again through `sharedGlobals`. A `chore:` commit in one of these files releases nothing, but a `fix:` commit there releases every package. Other root files, such as this README, count for no project.
+**Root files count for every project.** Nx counts a commit for every project whose task inputs include one of its files. `@nx/dotnet` adds `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig` to the inputs of its build targets, and `nx.json` adds `Directory.Build.props` again through `sharedGlobals`. `Directory.Build.targets` and `nx.json` itself count for every project too (`npx nx show projects --affected --files=<file>`). A `chore:` commit in one of these files releases nothing, but a `fix:` commit there releases every package. Other root files, such as this README, count for no project.
 
 **In another repository.** Use the [common setup](#common-setup), then decide:
 

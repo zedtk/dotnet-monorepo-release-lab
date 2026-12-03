@@ -399,9 +399,18 @@ The bump is computed from the commits that reach `main`. The merge method decide
     Updates then arrive as `fix(deps): …`. The `deps` scope is not a project name, so these commits count as indirect for every project, which caps them at a patch.
 2. [ ] Make sure an outdated dependency exists (B14's package, kept on an old version), and trigger a check: Insights → Dependency graph → Dependabot → "Check for updates" (pushing the file also starts one).
 3. [ ] Squash-merge the PR for B14's package (`gh pr merge <n> --squash`). Dry run, then a real run. Expected: the projects using it get a patch, plus whatever B14 found for the other projects.
-4. [ ] **To observe:** the other PRs Dependabot opens. The test and analyzer packages (TUnit, Roslynator, SourceLink) are in `Directory.Packages.props` too, so with the `fix` prefix, merging one of them releases every package. Do not merge them here; record how to handle them: a `chore` prefix for them (Dependabot's `prefix-development`, if it classifies them as development dependencies; **to verify**), a group, or an `ignore` rule.
+4. [ ] **To observe:** the other PRs Dependabot opens. The test and analyzer packages (TUnit, Roslynator, SourceLink) are in `Directory.Packages.props` too, so with the `fix` prefix, merging one of them releases every package. Do not merge them here: step 6 decides how to release them.
 5. [ ] Compare with Dependabot's default `chore(deps):` prefix: on a throwaway local branch, commit the same change as `chore(deps): …` and run a local dry run. Expected: nothing to release. Do not push it.
-6. [ ] README update: chapter 8, "Reverts and dependency updates".
+6. [ ] **Decide how tooling updates are released.** Neither prefix suits every update:
+    -   with `fix`, Dependabot PRs for TUnit, Roslynator or SourceLink, whose versions are in the root `Directory.Packages.props`, release every package
+    -   with `chore`, real runtime dependency updates release nothing
+
+    **To verify** and compare two ways out:
+    -   **(a) Two `nuget` entries** in `dependabot.yml`: runtime packages with prefix `fix`, tooling with prefix `chore`, split with `allow` and `ignore` (or Dependabot's `prefix-development`, if it classifies the tooling as development dependencies). Check that Dependabot accepts two entries for the same ecosystem and directory.
+    -   **(b) Tooling versions out of the root file**, so that their updates only touch files outside the released packages. For example, the TUnit versions next to the test projects, which are not released. Check which layout Central Package Management accepts: a nested `Directory.Packages.props` stops the search for the root one unless it imports it. Check also with `npx nx show projects --affected --files=<file>` that the new file counts for no package. SourceLink and the analyzers run in the packages' own build, so moving them out also hides updates that can change a package.
+
+    Record the decision in README chapter 8.
+7. [ ] README update: chapter 8, "Reverts and dependency updates".
 
 ### B16. "Re-run failed jobs" after a failed publish (behavior 9)
 
@@ -469,7 +478,23 @@ A `fix:` or `feat:` must not break the public API; only a major may. NuGet packa
 4. [ ] `fix(Project1): remove Greeter.Shout`, dry run, then a real run. Expected: the pack fails with a compatibility error (CP0002), **after** the tags were created.
 5. [ ] Recover. The B7 retry alone cannot finish this release: it rebuilds the tagged commit, which fails validation again. Keeping the tags is no better: the next release would take the failed version, which has no package, as its baseline. Since immutable releases are still off (B19 runs last), undo the run as in B5: delete **all** its tags and GitHub releases. Then `git revert` the removal. Dry run. Expected: nothing to release if B13 step 4 showed that a fix and its revert cancel out; otherwise Project1 next patch: release it with a real run, which passes validation since the method is back. The feed has no package of the failed versions.
 6. [ ] The same removal as `feat(Project1)!: remove Greeter.Shout`. Dry run, then a real run. Expected: the pack passes. Project1 gets a new major, so no baseline is set; its dependents get a patch, validated against their previous versions.
-7. [ ] README update: chapter 11, "Package quality".
+7. [ ] **Validate before tagging.** In production, immutable releases and the tag ruleset (B19) make step 5's recovery impossible: the failed tags and releases can neither be deleted nor reused. A check that can fail must run before `nx release`. Plan a step "Validate before tagging" in `release.yml`, in normal mode and not in a dry run, before "Create release and tags":
+    -   A small Node script (in `tools/nx-release/`, which counts for no project) calls Nx's programmatic `releaseVersion` (from `nx/release`) with `dryRun: true`, the same `preid` as `nx release`, and no git commit or tag. It prints each project's planned new version from the result (`projectsVersionData`).
+    -   For each project with a new version, pack it at that version with package validation on, into a scratch folder. The baseline is its latest stable tag, set only when it has the same major. Set the variables inside the step only, not in `$GITHUB_ENV`. Every project gets a `LAB_VERSION_<Project>` (the planned version if it changes, its latest tag otherwise), so that dependents declare the planned versions of their dependencies.
+    -   A compatibility error fails the job before any tag is created. The scratch packages are discarded; the build and pack after `nx release` stay as they are.
+    -   **To verify:**
+        -   the `releaseVersion` options and the shape of its result in Nx 24.1.0
+        -   that its dry run creates no tag, and writes no file
+        -   that it accepts the `release.git` section of `nx.json`, which the CLI's `nx release version` subcommand refuses (see the top of this plan)
+        -   that the planned versions equal the versions `nx release` then tags
+
+    Check `release.yml` with actionlint, and commit as `ci:`.
+8. [ ] Repeat step 4. Step 6 removed `Greeter.Shout`, so first add it back with `feat(Project1): add Greeter.Shout` and release it, as in step 3. Then `fix(Project1): remove Greeter.Shout`, dry run, then a real run. Expected:
+    -   the run fails at "Validate before tagging" with CP0002, before `nx release`
+    -   no tag, no GitHub release and no package: `git ls-remote --tags origin`, `gh release list` and the feed are unchanged
+
+    Then `git revert` the removal: as long as it stays unreleased on `main`, every Project1 release fails at this step.
+9. [ ] README update: chapter 11, "Package quality".
 
 ### B21. Reproducibility, SourceLink and symbols (behavior 11)
 
@@ -592,6 +617,7 @@ Run it before B19.
 | B20 (fix removal)  | to run | | | | |
 | B20 (recovery)     | to run | | | | |
 | B20 (major removal) | to run | | | | |
+| B20 (pre-tag validation) | to run (after adding `Greeter.Shout` back) | | | | |
 | B21                | none (checks a package from an earlier run) | | | | |
 | B22                | to run | | | | |
 | B23                | to run | | | | |

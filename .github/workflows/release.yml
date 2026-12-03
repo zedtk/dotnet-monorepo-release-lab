@@ -40,6 +40,26 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      # Stable releases come only from main. On any other branch, versions are betas with a branch-specific
+      # pre-release id: beta-<slug>, the slug being the branch name lowercased, reduced to [a-z0-9-], 20 chars max.
+      # Publish-only mode uses the same rule, from the branch the workflow was started on.
+      - name: Compute the pre-release id
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          preid=""
+          if [ "$REF_NAME" != "main" ]; then
+            slug=$(printf '%s' "$REF_NAME" | LC_ALL=C tr '[:upper:]' '[:lower:]' \
+              | LC_ALL=C sed -E 's/[^a-z0-9]/-/g; s/-+/-/g; s/^-//; s/-$//' | cut -c1-20 | sed 's/-$//')
+            if [ -z "$slug" ]; then
+              echo "::error::Cannot derive a pre-release id from the branch name '${REF_NAME}'"
+              exit 1
+            fi
+            preid="beta-${slug}"
+          fi
+          echo "PREID=${preid}" >> "$GITHUB_ENV"
+          echo "Branch ${REF_NAME}: pre-release id '${preid:-none, stable release}'"
+
       # Publish-only mode: finish a release whose tags exist but whose packages were not pushed.
       # Build at the tagged commit, so the packages match what the tags point to.
       - name: Check the tags to publish and check out their commit
@@ -121,12 +141,12 @@ jobs:
       - name: Create release and tags
         if: ${{ inputs.publish-tags == '' }}
         run: |
-          if [ "${{ inputs.dry-run }}" = "true" ]; then
-            npx nx release --skip-publish --dry-run
-          else
-            npx nx release --skip-publish
-          fi
+          args=(--skip-publish)
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ -n "$PREID" ]; then args+=(--preid "$PREID"); fi
+          npx nx release "${args[@]}"
         env:
+          DRY_RUN: ${{ inputs.dry-run }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Lab only: leave the tags and GitHub releases without packages, as a failed build, pack or push would.
@@ -142,14 +162,27 @@ jobs:
           git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after.txt"
           comm -13 "$RUNNER_TEMP/tags-before.txt" "$RUNNER_TEMP/tags-after.txt" > "$RUNNER_TEMP/released-tags.txt"
 
-      # Each package is versioned from its own latest tag reachable from the checked-out commit (read by
+      # Each package is versioned from its own highest tag reachable from the checked-out commit (read by
       # Directory.Build.props), whether or not it is released in this run: dependents must point to it.
+      # On main, only stable versions count, so merged betas are ignored. On another branch, stable versions and
+      # this branch's betas (-<preid>.) count. Versions are compared as semver, not with sort -V.
       # No -p:Version: as a global property it would flow into referenced projects too.
       - name: Read each package version from its latest tag
         if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         run: |
           for p in $(git tag --merged HEAD -l '*@v*' | sed 's/@v.*//' | sort -u); do
-            v=$(git describe --tags --match "${p}@v*" --abbrev=0 | sed "s/^${p}@v//")
+            v=$(git tag --merged HEAD -l "${p}@v*" | sed "s/^${p}@v//" | node -e '
+              const semver = require("semver");
+              const preid = process.env.PREID;
+              const versions = require("fs").readFileSync(0, "utf8").split("\n")
+                .filter((v) => semver.valid(v))
+                .filter((v) => !v.includes("-") || (preid !== "" && v.includes(`-${preid}.`)));
+              if (versions.length) console.log(semver.rsort(versions)[0]);
+            ')
+            if [ -z "$v" ]; then
+              echo "::warning::No ${p} tag reachable from HEAD matches the pre-release id '${PREID}'"
+              continue
+            fi
             echo "LAB_VERSION_${p}=${v}" >> "$GITHUB_ENV"
             echo "${p}: ${v}"
           done
@@ -237,6 +270,9 @@ jobs:
             echo "No tag of this run reached GitHub. Fix the cause and run the release again." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # A retry must start on the same branch, so that the version step uses the same pre-release id.
+          ref=""
+          if [ "$GITHUB_REF_NAME" != "main" ]; then printf -v ref ' --ref %q' "$GITHUB_REF_NAME"; fi
           {
             echo "### Release failed after tagging"
             echo
@@ -246,6 +282,6 @@ jobs:
             echo "To finish the publish:"
             echo
             echo '```bash'
-            echo "gh workflow run release.yml -f dry-run=false -f publish-tags=\"${pushed[*]}\""
+            echo "gh workflow run release.yml${ref} -f dry-run=false -f publish-tags=\"${pushed[*]}\""
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

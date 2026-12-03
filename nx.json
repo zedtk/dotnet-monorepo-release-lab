@@ -61,6 +61,7 @@
     "projectsRelationship": "independent",
     "version": {
       "conventionalCommits": true,
+      "applyPreidToDependents": true,
       "versionActions": "./tools/nx-release/tag-only-version-actions.js"
     },
     "changelog": {

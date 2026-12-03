@@ -6,13 +6,20 @@ A lab repository for **automated, independent semantic versioning and NuGet publ
 
 ## Purpose
 
-A repository that ships several NuGet packages has to handle five behaviors that a single-package repository never meets:
+A repository that ships several NuGet packages has to handle the behaviors below. A single-package repository never meets the first five. The others make the pipeline fit for day-to-day work and production:
 
 1. **Independent versions.** A package gets a new version only when its own code changed. The other packages keep theirs.
 2. **No version stored in files.** A package's current version is its latest git tag. The next one is computed from the commit messages since that tag. Nobody bumps a version by hand, and no version file is committed.
 3. **Commit messages decide the bump.** [Conventional Commits](https://www.conventionalcommits.org/) types map to patch, minor and major bumps.
 4. **Dependency cascade.** When a package is released, the packages that depend on it are released too, and their `.nuspec` declares the new version of the dependency.
 5. **Safe experiments.** Real releases (tags, GitHub releases, package pushes) can run without ever reaching nuget.org, and can be undone.
+6. **Adding a package.** A new package joins the releases with a baseline tag and a published baseline package, without any change to the workflow.
+7. **Pull request and merge flow.** The bump comes from the commits that reach `main`, so the merge method (squash or merge commit) decides which commit messages count.
+8. **Reverts and dependency updates.** Reverting a released change, or updating a shared or third-party dependency, releases the right packages with the right bump.
+9. **Failure handling.** A re-run of a failed job, or a push to `main` during a release, never leaves a release half-done without saying how to finish it.
+10. **Production protections.** The trusted publishing policy, repository rulesets, immutable releases and an approval gate on stable releases limit who can publish and what can change afterwards.
+11. **Package quality.** Packages are checked for API compatibility against the commit type, are reproducible with SourceLink and symbols, can target several frameworks, and link to their release notes.
+12. **Consuming betas.** Consumers get stable versions by default, and a pinned beta of a dependent resolves the matching beta of its dependencies.
 
 The placeholder packages are named generically so that nothing ties the lab to a real library. `Project1` has no dependency, and `Project2` depends on `Project1`.
 
@@ -228,3 +235,31 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 -   With two releases deleted, a workflow dry run computed their versions again, and left the 20 tag refs, the 7 releases and the feed unchanged.
 -   The real replay recreated both tags and releases, on the current `HEAD`. The push failed with 409 on the existing Project2 1.1.4.
 -   A run stopped on purpose right after `nx release` left `Project1@v3.0.2` and `Project2@v1.1.5`, with their GitHub releases, and no package. The publish-only retry built the tagged commit and pushed both: Project2 1.1.5 declares Project1 3.0.2, and records the tagged commit as its source. Running the retry again succeeded, with both pushes skipped as duplicates.
+
+### 6. Adding a package
+
+_Not proven yet._
+
+### 7. Pull request and merge flow
+
+_Not proven yet._
+
+### 8. Reverts and dependency updates
+
+_Not proven yet._
+
+### 9. Failure handling
+
+_Not proven yet._
+
+### 10. Production protections
+
+_Not proven yet._
+
+### 11. Package quality
+
+_Not proven yet._
+
+### 12. Consuming betas
+
+_Not proven yet._

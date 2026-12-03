@@ -1,6 +1,5 @@
 version: 2
 updates:
-  # Runtime dependencies: an update changes what the packages depend on, so it is a fix.
   - package-ecosystem: nuget
     directory: /
     schedule:
@@ -8,23 +7,6 @@ updates:
     commit-message:
       prefix: fix
       include: scope
-    ignore:
-      - dependency-name: "TUnit*"
-      - dependency-name: "Roslynator.*"
-      - dependency-name: "Microsoft.SourceLink.*"
-  # Test and build tooling: its versions are in the root Directory.Packages.props, which counts for every package,
-  # so an update must release nothing.
-  - package-ecosystem: nuget
-    directory: /
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: chore
-      include: scope
-    allow:
-      - dependency-name: "TUnit*"
-      - dependency-name: "Roslynator.*"
-      - dependency-name: "Microsoft.SourceLink.*"
   - package-ecosystem: github-actions
     directory: /
     schedule:

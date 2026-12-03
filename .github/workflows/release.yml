@@ -163,6 +163,32 @@ jobs:
           git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after.txt"
           comm -13 "$RUNNER_TEMP/tags-before.txt" "$RUNNER_TEMP/tags-after.txt" > "$RUNNER_TEMP/released-tags.txt"
 
+      # A re-run reuses the first attempt's commit. If an earlier attempt tagged it, nx release finds nothing to release
+      # and the run would succeed without publishing anything. Fail instead, and give the publish-only command.
+      - name: Check that a re-run released something
+        if: ${{ inputs.dry-run == false && inputs.publish-tags == '' && github.run_attempt > 1 }}
+        run: |
+          if [ -s "$RUNNER_TEMP/released-tags.txt" ]; then exit 0; fi
+          mapfile -t tags < <(git tag --points-at HEAD -l '*@v*' | sort)
+          if [ "${#tags[@]}" -eq 0 ]; then exit 0; fi
+          touch "$RUNNER_TEMP/rerun-explained"
+          ref=""
+          if [ "$GITHUB_REF_NAME" != "main" ]; then printf -v ref ' --ref %q' "$GITHUB_REF_NAME"; fi
+          {
+            echo "### Re-run found nothing to release"
+            echo
+            echo "An earlier attempt already tagged this commit, so this attempt released nothing. Their packages may not be on the feed:"
+            for tag in "${tags[@]}"; do echo "- \`${tag}\`"; done
+            echo
+            echo "To publish them:"
+            echo
+            echo '```bash'
+            echo "gh workflow run release.yml${ref} -f dry-run=false -f publish-tags=\"${tags[*]}\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Attempt ${GITHUB_RUN_ATTEMPT} released nothing: this commit already carries ${tags[*]}. Publish them with publish-tags (see the job summary)."
+          exit 1
+
       # Each package is versioned from its own highest tag reachable from the checked-out commit (read by
       # Directory.Build.props), whether or not it is released in this run: dependents must point to it.
       # On main, only stable versions count, so merged betas are ignored. On another branch, stable versions and
@@ -257,6 +283,7 @@ jobs:
       - name: Explain how to finish the publish
         if: ${{ failure() && inputs.publish-tags == '' }}
         run: |
+          if [ -f "$RUNNER_TEMP/rerun-explained" ]; then exit 0; fi
           if [ ! -f "$RUNNER_TEMP/tags-before.txt" ]; then
             echo "The run failed before nx release: no tag was created. Fix the cause and run the release again." >> "$GITHUB_STEP_SUMMARY"
             exit 0

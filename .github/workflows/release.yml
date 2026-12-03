@@ -35,6 +35,9 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Stable releases (real runs from main, publish-only included) wait for an approval before the job starts, so before
+    # any tag exists. Dry runs and betas run without an environment.
+    environment: ${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}
     permissions:
       contents: write
       id-token: write # GitHub OIDC token for NuGet Trusted Publishing

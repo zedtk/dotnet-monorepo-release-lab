@@ -178,6 +178,13 @@ The **scope** decides which projects a commit counts for directly:
 -   **The feed is the NuGet test gallery, hard-coded.** The workflow's only push uses `NUGET_SOURCE`, set to `https://apiint.nugettest.org/v3/index.json`, and both login steps ask int.nugettest.org for a key. The Trusted Publishing policy exists only on that gallery, so the workflow cannot get a key for nuget.org.
 -   **No stored key.** The `NuGet/login` step trades the job's GitHub OIDC token (`id-token: write`) for a NuGet API key valid for one hour. The policy only accepts tokens from this repository's `release.yml`, matched by the GitHub IDs of the owner and the repository. The repository has no secret, and the workflow reads none besides `GITHUB_TOKEN`.
 -   **Fail before tagging.** The login runs before `nx release`, so a login failure stops the run before any tag or GitHub release exists. `concurrency: release` queues a second run instead of letting two runs tag at once.
+-   **Tags first, then packages, with a retry.** A failure after `nx release`, at build, pack or push, leaves tags and GitHub releases without packages, never packages without tags. The job summary then lists the tags that reached GitHub, and the command that finishes the publish:
+
+    ```bash
+    gh workflow run release.yml -f dry-run=false -f publish-tags="Project1@v3.0.2 Project2@v1.1.5"
+    ```
+
+    This publish-only mode skips `nx release`. It checks out the commit the tags point to (all the tags must point to one commit), then builds, packs and pushes those versions. It pushes with `--skip-duplicate`, so it can finish a partial push and be run again safely. With `-f dry-run=true`, it packs without logging in, and uploads the packages as a run artifact.
 -   **Dry run by default.** The `dry-run` input defaults to `true`. It runs `nx release --skip-publish --dry-run`, and skips the login, build, pack and push steps. The run computes and logs the versions, and creates nothing.
 -   **Undo.** `gh release delete <tag> --cleanup-tag --yes` deletes a GitHub release and its tag. This works because the repository's immutable releases setting is off. Running the workflow again recreates them.
 -   **Limits of the undo.**
@@ -190,11 +197,13 @@ The **scope** decides which projects a commit counts for directly:
 -   **Start on the test gallery.** Create an account and a Trusted Publishing policy on int.nugettest.org, and point `NUGET_SOURCE`, `token-service-url` and `audience` at it. The login `user` is the profile name of the policy's creator, even when an organization owns the policy. The organization must have a confirmed email address, otherwise the login fails with HTTP 400.
 -   **Go live by changing the target, not the workflow.** Create the same policy on nuget.org, set `NUGET_SOURCE` to `https://api.nuget.org/v3/index.json`, and drop `token-service-url` and `audience` (their defaults point at nuget.org). Keep the policy restricted to the workflow file and the package ID prefix.
 -   **Keep `dry-run` defaulting to `true`**, and keep the login before `nx release`.
+-   **Recover from a failed publish with publish-only mode, not by deleting tags.** Copy the workflow's `publish-tags` input and its steps: "Check the tags to publish and check out their commit", the publish-only login, and "Explain how to finish the publish". Deleting the tags instead would release the next run from a different commit, and lose the GitHub releases. If the tagged commit itself cannot be built, fix it in a new commit and release the next version. The `fail-before-push` input only exists to test this path, and can be dropped.
 -   **Decide on immutable releases.** Leave them off while experimenting, so that tags and releases can be deleted and replayed. Turn them on for production releases: a published version then can never be retagged. `gh api repos/<owner>/<repo>/immutable-releases` shows the setting.
 -   **On the feed, move forward instead of replaying.** To fix a bad version, release the next one, and unlist the bad one on the gallery if needed.
 
-**Proven here** (B5):
+**Proven here** (B5, B7):
 
 -   The only push source is the test gallery, the repository has no secret, and nuget.org has no `ZeDTK.ReleaseLab` package.
 -   With two releases deleted, a workflow dry run computed their versions again, and left the 20 tag refs, the 7 releases and the feed unchanged.
 -   The real replay recreated both tags and releases, on the current `HEAD`. The push failed with 409 on the existing Project2 1.1.4.
+-   A run stopped on purpose right after `nx release` left `Project1@v3.0.2` and `Project2@v1.1.5`, with their GitHub releases, and no package. The publish-only retry built the tagged commit and pushed both: Project2 1.1.5 declares Project1 3.0.2, and records the tagged commit as its source. Running the retry again succeeded, with both pushes skipped as duplicates.

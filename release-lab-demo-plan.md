@@ -238,18 +238,29 @@ The same commits without a scope gave the same Project1 versions, but Project2 f
 
 Tags-first means a failed publish leaves tags and GitHub releases without packages. This experiment produces that state on purpose, then finishes the publish with publish-only mode (the `publish-tags` input). Versions below are "the next patch": recompute them from the latest tags.
 
-1. [ ] `fix:` commit touching Project1 only, then `gh workflow run release.yml -f dry-run=false -f fail-before-push=true`. Expected:
+1. [x] `fix:` commit touching Project1 only, then `gh workflow run release.yml -f dry-run=false -f fail-before-push=true`. Expected:
     -   the job fails right after `nx release`
     -   new tags for Project1 and Project2 (cascade), and their GitHub releases
     -   no new package on int.nugettest.org
     -   the job summary lists the two tags and the retry command: `gh workflow run release.yml -f dry-run=false -f publish-tags="Project1@v<x> Project2@v<y>"`
-2. [ ] Run that retry command. Expected:
+
+    **Passed** ([47071680218](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071680218)), commit `3480ff0` (`fix(Project1):`):
+    -   The job failed at "Simulate a failed publish", right after "Create release and tags". The build, pack and push steps did not run.
+    -   Annotated tags `Project1@v3.0.2` and `Project2@v1.1.5` on `3480ff0`, and their two GitHub releases.
+    -   The feed's v3 version lists still ended at 3.0.1 and 1.1.4.
+    -   **Summary not read directly:** the API does not expose job summaries, and the run page shows them only when signed in. It follows from the step's logic: `HEAD` had no tags before the run, and both new tags reached GitHub, so it lists both, with `publish-tags="Project1@v3.0.2 Project2@v1.1.5"`. To confirm in the Actions UI.
+2. [x] Run that retry command. Expected:
     -   the run checks out the tagged commit and skips `nx release`
     -   both packages pushed
     -   Project2's `.nuspec` depends on the new Project1 version
-3. [ ] Run the same retry command again. Expected: the run succeeds, and both pushes are skipped as duplicates (`--skip-duplicate`, publish-only mode only).
 
-Optional: run the retry command with `-f dry-run=true` first. It packs without logging in or pushing, and uploads `artifacts/` as the `packages` artifact of the run.
+    **Passed** ([47072116386](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47072116386)):
+    -   `Publishing from 3480ff0...: Project1@v3.0.2 Project2@v1.1.5`. "Record existing tags", the first NuGet login, "Create release and tags" and "List the tags created by this run" were skipped; the publish-only login ran just before the push.
+    -   Both packages and their symbol packages pushed.
+    -   The published Project2 1.1.5 declares `ZeDTK.ReleaseLab.Project1` 3.0.2, and its `<repository commit=...>` is `3480ff0`, the tagged commit, not `main`'s `HEAD`.
+3. [x] Run the same retry command again. Expected: the run succeeds, and both pushes are skipped as duplicates (`--skip-duplicate`, publish-only mode only). **Passed** ([47072303122](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47072303122)): both `.nupkg` pushes got `Conflict`, logged `already exists at feed`, and the run succeeded. With the main package a duplicate, `dotnet nuget push` does not try the `.snupkg`. Tags and releases unchanged.
+
+Optional: run the retry command with `-f dry-run=true` first. It packs without logging in or pushing, and uploads `artifacts/` as the `packages` artifact of the run. **Done** ([47071921625](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071921625)): no login or push step ran, and the `packages` artifact (27,918 bytes) held the four Project1 3.0.2 and Project2 1.1.5 files, with Project2 declaring Project1 3.0.2. The feed did not change.
 
 ## C. Document
 
@@ -266,10 +277,10 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 | B2                 | [46905105090](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46905105090) | `Project1@v1.0.1`, `Project2@v1.1.1` | `ZeDTK.ReleaseLab.Project1` 1.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.1 | `ZeDTK.ReleaseLab.Project1` 1.0.1 | yes |
 | B3 (major)         | [46913500833](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913500833) | `Project1@v2.0.0`, `Project2@v1.1.2` | `ZeDTK.ReleaseLab.Project1` 2.0.0, `ZeDTK.ReleaseLab.Project2` 1.1.2 | `ZeDTK.ReleaseLab.Project1` 2.0.0 | yes, with `(Project1)` scope; unscoped would give Project2 2.0.0 |
 | B3 (both projects) | [46913872521](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46913872521) | `Project1@v2.0.1`, `Project2@v1.1.3` | `ZeDTK.ReleaseLab.Project1` 2.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.3 | `ZeDTK.ReleaseLab.Project1` 2.0.1 | yes |
-| B7 (failed run)    |              |              |                 |                                  |                      |
-| B7 (retry)         |              |              |                 |                                  |                      |
-| B7 (second retry)  |              |              |                 |                                  |                      |
 | B3 (root file)     | none (local dry run) | none | none | n/a | observed: root file counts for every project; `chore:` gives no bump |
 | B4                 | [46924669003](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46924669003) | `Project1@v3.0.1`, `Project2@v1.1.4` (plus `Project1@v3.0.0` by hand) | `ZeDTK.ReleaseLab.Project1` 3.0.1, `ZeDTK.ReleaseLab.Project2` 1.1.4 | `ZeDTK.ReleaseLab.Project1` 3.0.1 | yes |
 | B5 (replay)        | [46927868622](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927868622) (dry run before it: [46927793105](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46927793105), nothing created) | `Project1@v3.0.1`, `Project2@v1.1.4` recreated, on `7927d0c` instead of `245ef7b` | none: 409 on Project2 1.1.4, push stopped | n/a (the 1.1.4 already on the feed depends on Project1 3.0.1) | yes, with both tags deleted; tags move to `HEAD` |
 | B6                 | [46928484736](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46928484736) (`main`), [46928682281](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46928682281) (tagged `HEAD`) | none | none | n/a | yes |
+| B7 (failed run)    | [47071680218](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071680218) (`fail-before-push=true`) | `Project1@v3.0.2`, `Project2@v1.1.5` | none | n/a | yes |
+| B7 (retry)         | [47072116386](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47072116386) (publish-only; dry run before it: [47071921625](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47071921625)) | none | `ZeDTK.ReleaseLab.Project1` 3.0.2, `ZeDTK.ReleaseLab.Project2` 1.1.5 | `ZeDTK.ReleaseLab.Project1` 3.0.2 | yes |
+| B7 (second retry)  | [47072303122](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47072303122) (publish-only) | none | none: both skipped as duplicates | n/a | yes |

@@ -150,8 +150,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Lab only: leave the tags and GitHub releases without packages, as a failed build, pack or push would.
+      # Only on the first attempt, so that "Re-run failed jobs" behaves like a re-run after a transient failure.
       - name: Simulate a failed publish
-        if: ${{ inputs.publish-tags == '' && inputs.fail-before-push }}
+        if: ${{ inputs.publish-tags == '' && inputs.fail-before-push && github.run_attempt == 1 }}
         run: |
           echo "::error::fail-before-push is set: stopping right after nx release"
           exit 1

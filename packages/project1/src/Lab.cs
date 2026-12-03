@@ -17,3 +17,4 @@
 // lab/b12-bang: fix(Project1): B12 bang follow-up
 // lab/b12-title-setting: refactor(Project1): B12 setting change
 // lab/b12-title-setting: fix(Project1): B12 setting follow-up
+// B16: fix

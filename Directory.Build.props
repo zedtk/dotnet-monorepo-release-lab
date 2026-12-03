@@ -33,6 +33,14 @@
         <Version Condition="'$(LabTagVersion)' != ''">$(LabTagVersion)</Version>
     </PropertyGroup>
 
+    <!-- Package validation against the previous stable version with the same major, set by the release workflow as
+         LAB_BASELINE_<ProjectName>. Unset for a new major, which may break the API. -->
+    <PropertyGroup>
+        <LabBaselineVersion>$([System.Environment]::GetEnvironmentVariable('LAB_BASELINE_$(MSBuildProjectName)'))</LabBaselineVersion>
+        <EnablePackageValidation Condition="'$(LabBaselineVersion)' != ''">true</EnablePackageValidation>
+        <PackageValidationBaselineVersion Condition="'$(LabBaselineVersion)' != ''">$(LabBaselineVersion)</PackageValidationBaselineVersion>
+    </PropertyGroup>
+
     <!-- SourceLink support for better debugging experience -->
     <ItemGroup>
         <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />

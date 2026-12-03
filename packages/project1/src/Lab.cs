@@ -14,3 +14,4 @@
 // lab/b12-default-body: refactor(Project1): B12 change later undone
 // lab/b12-hyphen: feat(Project1): B12 hyphen change
 // lab/b12-bang: feat(Project1)!: B12 breaking on a branch commit
+// lab/b12-bang: fix(Project1): B12 bang follow-up

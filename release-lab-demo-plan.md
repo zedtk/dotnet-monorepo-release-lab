@@ -372,6 +372,7 @@ Steps 4 to 6 are dry runs on `main`. Their `feat` commits stay unreleased and ad
 
     Then a real run, so that B13 starts from a release. Expected: Project1 next minor (the `feat` commits of steps 4 to 6), and its dependents a patch. Keep the setting: later squash merges (B15, B19) use it.
 7. [ ] README update: chapter 3, "Commit messages decide the bump" (the footer in a squash body, the hyphenated footer, the `!` on a branch commit, and the squash message setting). Confirm, or correct, the squash-merge rule in the README's Conventions section.
+    -   If step 4 gave a minor, add a Conventions rule: "write `BREAKING CHANGE:` with a space; Nx ignores the hyphenated form the spec allows", linked to chapter 3. A commitlint rule rejecting the hyphenated footer would enforce it, if the lab adopts commitlint.
 
 ### B13. Revert of a released fix (behavior 8)
 

@@ -31,6 +31,7 @@
     <PropertyGroup>
         <LabTagVersion>$([System.Environment]::GetEnvironmentVariable('LAB_VERSION_$(MSBuildProjectName)'))</LabTagVersion>
         <Version Condition="'$(LabTagVersion)' != ''">$(LabTagVersion)</Version>
+        <PackageReleaseNotes Condition="'$(LabTagVersion)' != ''">https://github.com/zedtk/dotnet-monorepo-release-lab/releases/tag/$(MSBuildProjectName)@v$(Version)</PackageReleaseNotes>
     </PropertyGroup>
 
     <!-- Package validation against the previous stable version with the same major, set by the release workflow as

@@ -75,7 +75,7 @@ Every behavior below rests on this setup. To reproduce any of them in another .N
     </PropertyGroup>
     ```
 
-6. **Copy [.github/workflows/release.yml](.github/workflows/release.yml)** and adapt `NUGET_SOURCE` and the `NuGet/login` inputs (`user`, `token-service-url`, `audience`) to your feed. On nuget.org, create a [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for the workflow, and drop `token-service-url` and `audience`, whose defaults point at nuget.org. The workflow needs `fetch-depth: 0` (Nx reads the whole history and the tags), a git identity (the tags are annotated), and `contents: write` and `id-token: write` permissions.
+6. **Copy [.github/workflows/release.yml](.github/workflows/release.yml)** and adapt `NUGET_SOURCE` and the `NuGet/login` inputs (`user`, `token-service-url`, `audience`) to your feed. On nuget.org, create a [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for the workflow, and drop `token-service-url` and `audience`, whose defaults point at nuget.org. The workflow needs `fetch-depth: 0` (Nx reads the whole history and the tags), and `contents: write` and `id-token: write` permissions. It also needs a git identity: the tags are annotated, and without the "Configure git identity" step, tagging fails with `Committer identity unknown`, because the runner's account has no name.
 7. **Create and publish a baseline tag for each package** (see [Adding a package](#adding-a-package)).
 
 To check the setup, run `git fetch --tags origin`, then `npx nx release --skip-publish --dry-run`. Without the fetch, a local dry run misses the tags created by the workflow, and computes from an older release.
@@ -142,6 +142,15 @@ The **scope** decides which projects a commit counts for directly:
 
 -   **The commit convention.** Write release-relevant commits as Conventional Commits, and scope a commit that changes one project with that project's **exact** Nx name. A tool such as commitlint, with the Nx project names as the allowed scopes, enforces it. A lower-case or misspelled scope silently caps the bump at a patch.
 -   **The types.** `perf:` and `refactor:` give no bump by default. To change that, set `release.conventionalCommits.types` in `nx.json` (for example `"perf": { "semverBump": "patch" }`).
+-   **The baseline: 1.0.0, or 0.x.** Below 1.0.0, Nx shifts every bump down one level by default (`release.version.adjustSemverBumpsForZeroMajorVersion`, `true`):
+
+    | Commit                                  | From 1.2.3 | From 0.2.3 |
+    | --------------------------------------- | ---------- | ---------- |
+    | `feat!:` or a `BREAKING CHANGE:` footer | 2.0.0      | **0.3.0**  |
+    | `feat:`                                 | 1.3.0      | **0.2.4**  |
+    | `fix:`                                  | 1.2.4      | 0.2.4      |
+
+    This follows the 0.x convention that a minor version may break, but a 0.x package then never reaches 1.0.0 from commits alone. To leave 0.x, push a `<Project>@v1.0.0` tag by hand (see [No version stored in files](#2-no-version-stored-in-files)), or set the option to `false`. Nx logs the bump type before the shift ("major" for 0.2.3 → 0.3.0). The lab starts every package at 1.0.0, so that a breaking change always gives a major bump.
 -   **The shared files.** A file outside the project folders counts as a change to every project whose task inputs include it: the root files listed above, plus any file you add to `sharedGlobals` or to a target's `inputs`. Run `npx nx show projects --affected --files=<file>` to see which projects a file counts for.
 
 **Proven here** (B3): `docs(Project1):`, `fix(Project1):`, `feat(Project1):` then `feat(Project1)!:` gave Project1 no change, then 1.0.2, 1.1.0 and 2.0.0, starting from 1.0.1. Its GitHub release flags the breaking change with ⚠️.

@@ -29,6 +29,11 @@ Do these before creating the baseline tags (A8), so these commits never count as
 
 -   [x] Add a step before `nx release` that sets `user.name` and `user.email` (`github-actions[bot]` and `41898282+github-actions[bot]@users.noreply.github.com`). Done in e7c5fe8.
 -   **To verify:** `tagMessage` makes Nx create annotated tags, and `git tag -a` needs an identity. Without this step, the first real run should fail at tagging.
+-   **Verified** (2026-12-03):
+    -   **Annotated tags:** every tag created by the workflow has a peeled `^{}` line in `git ls-remote --tags origin` (first seen in B1).
+    -   **The identity is needed.** A throwaway branch removed this step, and added a `fix(Project1):` commit. It was dispatched with `fail-before-push=true` ([run 47093061291](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47093061291)), and failed at "Create release and tags": `Unexpected error when creating tag Project1@v3.0.3: Committer identity unknown ... fatal: empty ident name (for <runner@runnervm….internal.cloudapp.net>) not allowed`.
+    -   **Why:** git does derive an email from the runner's fully qualified hostname, but the `runner` account has no full name, and git refuses an empty name.
+    -   **No side effect:** no tag, GitHub release or package was created. The NuGet login had already succeeded, since it runs before `nx release`, but nothing was pushed. The branch was deleted afterwards.
 
 ### A4. Push the tags and create the GitHub releases
 
@@ -133,6 +138,11 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
     ```
 
 -   The baseline is 1.0.0 rather than 0.0.0 so that a breaking change has to give a major bump. How Nx treats breaking changes below 1.0.0 is **to verify**, and is out of scope here.
+    -   **Verified** (2026-12-03), in the Nx 24.1.0 source and by a local dry run:
+        -   **The rule:** below 1.0.0, Nx shifts every bump down one level. A breaking change gives a minor bump, `feat:` gives a patch, and `fix:` stays a patch. This is `adjustSpecifierForZeroMajorVersion` in `nx/dist/src/command-line/release/utils/semver.js`, enabled by `release.version.adjustSemverBumpsForZeroMajorVersion`, which defaults to `true` (`config/config.js`).
+        -   **The dry run:** on a throwaway local branch, with Project1's tags hidden locally and a local `Project1@v0.2.3` tag, `feat(Project1)!:` gave **0.3.0**, and `feat(Project1):` gave **0.2.4**. Nx logs the specifier before the shift ("major", "minor"), so the logged bump type does not match the version change.
+        -   **Cleanup:** the branch and the 0.x tag were deleted, the local tags restored from the remote, and nothing was pushed.
+    -   **Consequence:** a package starting at 0.x never reaches 1.0.0 from commits alone. It needs a `<Project>@v1.0.0` tag pushed by hand (B4 shows a tag is enough), or the option set to `false`. With a 0.0.0 baseline, B3's `feat!:` would have given 0.1.0 instead of 2.0.0. README chapter 3 covers the choice.
 
 ### A9. Smoke test
 
@@ -265,8 +275,14 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 ## C. Document
 
 -   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 5 (from B1 to B5).
--   [ ] Tick the A items in this plan as they land, and fill in the evidence log after each run.
--   [ ] Record the points marked **to verify** and **to observe**, with what actually happened.
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B experiments are ticked, and the log has a row for each run.
+-   [x] Record the points marked **to verify** and **to observe**, with what actually happened. All answered, next to each point:
+    -   A3: git identity
+    -   A4: annotated tags on the remote
+    -   A5: MSBuild environment function
+    -   A7: OIDC audience and `user`
+    -   A8: bumps below 1.0.0
+    -   B3: root files
 
 ## Evidence log
 

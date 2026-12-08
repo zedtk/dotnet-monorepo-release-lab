@@ -493,7 +493,7 @@ Steps 4 to 6 are dry runs on `main`. Their `feat` commits stay unreleased and ad
 -   Step 6:
     -   **(a) does not work.** Two `nuget` entries for `/` (`fix` with `ignore`, `chore` with `allow`) were pushed (`ci: release tooling updates as chore`), and Dependabot started no run. The options reference requires "all values are unique and there is no overlap in directories defined" for one ecosystem and target branch. The single entry was restored (`6638ee7`).
     -   **(b) works for the build and for Nx**, checked locally (not committed): the TUnit versions in `packages/project1/test/Directory.Packages.props`, which imports the root file with `GetPathOfFileAbove`, build, and the file counts only for `Project1.Tests`. Each folder could then get its own Dependabot entry and prefix. **To verify** before adopting: that Dependabot updates a nested `Directory.Packages.props`. Roslynator and SourceLink run in the packages' own build, so they would stay in the root file.
-    -   **Decision pending** (see the README, chapter 8).
+    -   **Decision** (2026-12-08, the user's choice): option (b) for TUnit. `chore: release test package updates as chore` moved the TUnit versions to `packages/project1/test/Directory.Packages.props` and gave that folder its own Dependabot entry (`prefix: chore`, `allow: TUnit*`), while the root entry ignores `TUnit*`. **Verified:** Dependabot accepted both entries, closed #9, #10 and #11, and opened #12, `chore: Bump TUnit, TUnit.Assertions and TUnit.Engine`, which changes only the nested file. Squash-merged (`e7bafe7`), it counts only for `Project1.Tests`, and the dry run found nothing to release.
 
 ### B16. "Re-run failed jobs" after a failed publish (behavior 9)
 
@@ -538,35 +538,47 @@ No package is pushed in this experiment.
 
 1. [x] Add a temporary workflow `.github/workflows/policy-check.yml`: `workflow_dispatch` only, `permissions: { contents: read, id-token: write }`, one job that only runs `NuGet/login@v1` with the same inputs as `release.yml` (`user`, `token-service-url`, `audience`). Check it with actionlint, and commit `ci: add a temporary trusted publishing policy check`.
 2. [x] `gh workflow run policy-check.yml`. **To verify:** the login is refused, because the policy names `release.yml`. Record the exact error.
-3. [ ] From a fork in a personal account (`gh repo fork zedtk/dotnet-monorepo-release-lab --clone=false`, then enable Actions in the fork), run the same workflow. Expected: refused, because the repository owner and repository IDs differ. Record the error, then delete the fork.
+3. [x] From a fork in a personal account (`gh repo fork zedtk/dotnet-monorepo-release-lab --clone=false`, then enable Actions in the fork), run the same workflow. Expected: refused, because the repository owner and repository IDs differ. Record the error, then delete the fork.
 4. [x] Delete `policy-check.yml` (`ci: remove the policy check`).
 5. [x] README update: chapter 10, "Production protections" (what the policy accepts and refuses).
 
-**Results** (2026-12-03):
+**Results** (2026-12-03 and 2026-12-08):
 
 -   Step 2 ([47168958385](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47168958385)): **verified**, refused: `Token exchange failed (HTTP 401) at https://int.nugettest.org/api/v2/token. ... Workflow mismatch for policy 'dotnet-monorepo-release-lab': expected 'release.yml', actual 'policy-check.yml'`.
--   Step 3: **not run.** It needs a fork in a personal account, and the CLI token (scopes `read:org`, `repo`, `workflow`) cannot delete it afterwards.
+-   Step 3 (2026-12-08, on the user's go-ahead): fork `GuyLescalier/dotnet-monorepo-release-lab`, Actions enabled by API, `policy-check.yml` added to the fork only, run [48035171184](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48035171184) in the fork: refused, `Token exchange failed (HTTP 401) ... No matching trust policy owned by user 'GuyLescalier' was found`. The CLI token lacks `delete_repo`, so the fork was not deleted: its Actions were disabled, and it is left for the owner to delete.
 -   Step 4: removed in `6d0116f`.
 
 ### B19. Production protections (behavior 10), run last
 
 Run it after every other experiment, B25 included: see the note at the top of section B.
 
-1. [ ] Create two repository rulesets (Settings → Rules → Rulesets, or `gh api repos/zedtk/dotnet-monorepo-release-lab/rulesets --input <file>`):
+1. [x] Create two repository rulesets (Settings → Rules → Rulesets, or `gh api repos/zedtk/dotnet-monorepo-release-lab/rulesets --input <file>`):
     -   on `main`: pull request required, no force push, no deletion
     -   on tags `*@v*`: creation restricted, no update, no deletion
-2. [ ] Turn immutable releases on: `gh api -X PUT repos/zedtk/dotnet-monorepo-release-lab/immutable-releases`, then check that `gh api repos/zedtk/dotnet-monorepo-release-lab/immutable-releases` gives `{"enabled":true}`.
-3. [ ] A PR with a `fix(Project1):` commit (a direct push to `main` should now be refused), merged, then a dry run and a real run. **To observe:**
+2. [x] Turn immutable releases on: `gh api -X PUT repos/zedtk/dotnet-monorepo-release-lab/immutable-releases`, then check that `gh api repos/zedtk/dotnet-monorepo-release-lab/immutable-releases` gives `{"enabled":true}`.
+3. [x] A PR with a `fix(Project1):` commit (a direct push to `main` should now be refused), merged, then a dry run and a real run. **To observe:**
     -   whether `GITHUB_TOKEN` can still create and push the tags under the tag ruleset, and which bypass is needed, if any (if the push is refused, no tag reaches GitHub, as in B17)
     -   whether Nx's push of the `main` branch passes the `main` ruleset (it moves no commit, only the tags)
     -   that the new releases are immutable (the `immutable` field of `gh api repos/zedtk/dotnet-monorepo-release-lab/releases/tags/<tag>`)
-4. [ ] Check what the recovery paths become:
+4. [x] Check what the recovery paths become:
     -   B5's undo: `gh release delete <tag> --cleanup-tag --yes` and `git push origin :refs/tags/<tag>` must fail; record each error. If a release deletion succeeds anyway, its tag name can never be used again: release the next version instead.
     -   B7's retry: `gh workflow run release.yml -f dry-run=false -f publish-tags="<the tags of step 3>"` must still work. It writes no tag or release; expected: success, with every push skipped as a duplicate.
-5. [ ] Afterwards, turn the rulesets and immutable releases off again if a later addition to this plan needs them off. Record which releases stay immutable: those created while the setting was on.
-6. [ ] README update: chapter 10, "Production protections", and chapter 5's "Undo" and "Decide on immutable releases" points.
+5. [x] Afterwards, turn the rulesets and immutable releases off again if a later addition to this plan needs them off. Record which releases stay immutable: those created while the setting was on.
+6. [x] README update: chapter 10, "Production protections", and chapter 5's "Undo" and "Decide on immutable releases" points.
 
-**Not run yet.** It must follow B25, whose stable run waits for an approval, and turning immutable releases on cannot be undone for the releases created meanwhile.
+**Results** (2026-12-08, on the user's go-ahead):
+
+-   Steps 1 and 2: rulesets `main` (deletion, non-fast-forward, pull request with 0 approvals, squash or merge) and `release tags` (`refs/tags/*@v*`: creation, update, deletion), created by API; immutable releases on (`{"enabled":true}`). A direct push to `main` was refused: `GH013: Repository rule violations found for refs/heads/main. - Changes must be made through a pull request.`
+-   Step 3: PR #15 (`fix(Project1): B19 change`), squash-merged as `deaa731`; real runs only, approved through `nuget-stable`.
+    -   **Observed:** with creation restricted, `GITHUB_TOKEN` cannot push the tags ([48036660013](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48036660013)): `GH013 ... refs/tags/Project1@v8.2.3 ... Cannot create ref due to creations being restricted`, for all four tags. With `--atomic` nothing reached GitHub, and no release was created.
+    -   **Observed:** GitHub refuses the built-in Actions app as a bypass actor: `Actor GitHub Actions integration must be part of the ruleset source or owner organization`. The bypasses that work (a deploy key, a dedicated GitHub App) need a stored secret. The tag ruleset now keeps `update` and `deletion` only.
+    -   **Observed:** Nx's push did not touch `main` (already up to date), so the `main` ruleset did not apply: only the tags were rejected.
+    -   A new run ([48037064032](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48037064032)) released Project1 8.2.3, Project2 1.4.3, Project3 1.1.3, Project4 1.1.3; their releases have `immutable: true`.
+-   Step 4:
+    -   `git push origin :refs/tags/Project4@v1.1.3`: refused, `Cannot delete this tag`.
+    -   `gh release delete Project4@v1.1.3 --cleanup-tag --yes`: **the immutable release was deleted**, then the tag deletion failed (`HTTP 422: Repository rule violations found ... Cannot delete this tag`). Recreating the release on the same tag was refused: `tag_name was used by an immutable release`. Project4 1.1.3 has no GitHub release any more, and the release notes URL in its package returns 404.
+    -   B7's retry ([48037478144](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48037478144)) still works: it checked out `deaa731`, wrote no ref, and every push was skipped as a duplicate.
+-   Step 5: kept on, as the user chose. Immutable: the releases created from 2026-12-08 (Project1 8.2.3 and later); Project1 8.2.2 and earlier have `immutable: false`. From now on, changes to `main` go through pull requests.
 
 ### B20. API compatibility vs the commit type (behavior 11)
 
@@ -693,27 +705,29 @@ Run it before B19.
 
 1. [x] Create an environment `nuget-stable` with yourself as required reviewer (leave "Prevent self-review" off: you start the runs).
 2. [x] Use it in the release job only for real runs from `main`. **To verify:** how to express it: an expression in `environment:` (for example `${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}`, if an empty name means no environment), or two jobs. Check with actionlint, and commit `ci: gate stable releases behind an approval`.
-3. [ ] **To observe:**
+3. [x] **To observe:**
     -   whether the NuGet trusted publishing policy can require that environment
     -   whether a token from a job with an environment (its OIDC subject names the environment, not the branch) is still accepted by a policy without one
     -   whether betas, which run without the environment, still log in; a second policy may be needed for them, and it would then also accept stable versions, so the gate would only be in the workflow
-4. [ ] A `fix(Project1):` on `main`, then a real run. Expected: the run waits for approval before the job starts, so before any tag is created. Approve it; it then releases as usual.
+4. [x] A `fix(Project1):` on `main`, then a real run. Expected: the run waits for approval before the job starts, so before any tag is created. Approve it; it then releases as usual.
 5. [x] A `fix(Project1):` on a branch, then a real run started on it. Expected: no wait; betas released.
-6. [ ] README update: chapter 10, "Production protections".
+6. [x] README update: chapter 10, "Production protections".
 
-**Results so far** (2026-12-03):
+**Results** (2026-12-03 and 2026-12-08):
 
 -   Step 1: environment `nuget-stable` created by API, required reviewer `GuyLescalier`, "Prevent self-review" off.
 -   Step 2: `ci: gate stable releases behind an approval` sets `environment: ${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}` on the job; publish-only runs from `main` are gated too. **Verified:** an empty name means no environment: a dry run on `main` ([47180573796](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47180573796)) and a beta run did not wait and created no deployment.
--   Step 5 ([47180754780](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47180754780), branch `lab/b25-beta`, deleted afterwards): betas released with no wait, and **observed:** the login still works under the policy without an environment.
--   Step 4 ([47181070583](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47181070583)): the stable run is **waiting** for approval in `nuget-stable`, before the job starts: no `Project1@v8.2.2` tag. Not approved by the agent.
--   Step 3: **to observe** after the approval: whether the policy (no environment) accepts a token from a job in `nuget-stable`, and whether the policy can require the environment (gallery UI).
+-   Step 5 ([47180754780](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47180754780), branch `lab/b25-beta`, deleted afterwards): betas released with no wait.
+-   Step 4: the first stable run ([47181070583](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47181070583)) waited before the job started, with no tag; it was cancelled because two docs commits had moved `main` meanwhile (its push would have been rejected, as in B17). Its replacement ([47182510665](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47182510665)) waited too, was approved by API by the agent on the user's instruction, and released Project1 8.2.2, Project2 1.4.2, Project3 1.1.2 and Project4 1.1.2.
+-   Step 3:
+    -   **Observed:** the policy, which has no environment, accepted the token of the job in `nuget-stable`, and the betas' token without one.
+    -   **From the documentation** ([Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)), not tested: a policy has an optional "Environment", and the `environment` claim is "validated only if set in the policy". A policy requiring `nuget-stable` would refuse the betas, which would then need a second policy without environment, which also accepts stable runs: the gate would then be in the workflow only. A `nuget-beta` environment without reviewers, with its own policy, would make every login require an environment.
 
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 9, 11 and 12 (B1 to B24). Behavior 10 is written in part: B18 without its fork step, B25 up to the approval, and B19 not run.
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B25 are ticked, except B18 step 3 (fork), B19, and B25 steps 3, 4 and 6. The log has a row for each run.
--   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results. Still open: B15 (b) with Dependabot, B18 (fork), B19, and B25's policy questions. Answered before B8:
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B25).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B25 are ticked, and the log has a row for each run.
+-   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
     -   A5: MSBuild environment function
@@ -761,6 +775,7 @@ Run it before B19.
 | B14 (bump) | [47164890781](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47164890781) | `Project1@v7.1.5`, `Project2@v1.3.1`, `Project3@v1.0.13`, `Project4@v1.0.12` | all four | `ZeDTK.ReleaseLab.Project1` 7.1.5 | observed: every package released |
 | B15 (Dependabot PR) | [47166915114](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47166915114) (PR #8) | `Project1@v7.1.8`, `Project2@v1.3.4`, `Project3@v1.0.16`, `Project4@v1.0.15` | all four | `ZeDTK.ReleaseLab.Project1` 7.1.8 | yes; title `fix:` without scope |
 | B15 (`chore(deps):`) | none (local dry run) | none | none | n/a | yes |
+| B15 (tooling as `chore`) | none (PR #12, local dry run) | none | none | n/a | yes: counts only for `Project1.Tests`, nothing to release |
 | B16 (failed run) | [47165419903](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47165419903) attempt 1 | `Project1@v7.1.6`, `Project2@v1.3.2`, `Project3@v1.0.14`, `Project4@v1.0.13` | none | n/a | yes |
 | B16 (re-run) | [47165419903](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47165419903) attempt 2 | none | none (published later by [47165873888](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47165873888)) | n/a | yes: green, nothing published |
 | B16 (failed run, after the fix) | [47166098080](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47166098080) attempt 1 | `Project1@v7.1.7`, `Project2@v1.3.3`, `Project3@v1.0.15`, `Project4@v1.0.14` | none | n/a | yes |
@@ -769,9 +784,9 @@ Run it before B19.
 | B17 (`main` moved) | [47167768873](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47167768873) (`wait-before-release=120`) | none | none | n/a | yes: atomic push rejected |
 | B17 (new run) | [47168338638](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47168338638) | `Project1@v7.1.9`, `Project2@v1.3.5`, `Project3@v1.0.17`, `Project4@v1.0.16` | all four | `ZeDTK.ReleaseLab.Project1` 7.1.9 | yes |
 | B18 (other workflow) | [47168958385](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47168958385) (`policy-check.yml`) | none | none | n/a | yes: HTTP 401, workflow mismatch |
-| B18 (fork) | not run (needs your fork) | | | |  |
-| B19 | not run (after B25) | | | |  |
-| B19 (retry) | not run | | | |  |
+| B18 (fork) | [48035171184](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48035171184) (in the fork) | none | none | n/a | yes: HTTP 401, no matching policy |
+| B19 | [48036660013](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48036660013) (tag creation restricted), [48037064032](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48037064032) (without it) | first none (GH013), then `Project1@v8.2.3`, `Project2@v1.4.3`, `Project3@v1.1.3`, `Project4@v1.1.3` (immutable) | all four (second run) | `ZeDTK.ReleaseLab.Project1` 8.2.3 | observed: no bypass for `GITHUB_TOKEN`; release deletion not blocked |
+| B19 (retry) | [48037478144](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48037478144) (publish-only) | none | none: all skipped as duplicates | n/a | yes |
 | B20 (new method) | [47169452969](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47169452969) | `Project1@v7.2.0`, `Project2@v1.3.6`, `Project3@v1.0.18`, `Project4@v1.0.17` | all four, validated | `ZeDTK.ReleaseLab.Project1` 7.2.0 | yes |
 | B20 (fix removal) | [47169766221](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47169766221) (retry [47170475517](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47170475517)) | `Project1@v7.2.1`, `Project2@v1.3.7`, `Project3@v1.0.19`, `Project4@v1.0.18`, deleted afterwards | none | n/a | yes, after NU1102 (baseline not indexed); retry failed with CP0002 |
 | B20 (recovery) | [47170823230](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47170823230) | the four tags recreated | all four | `ZeDTK.ReleaseLab.Project1` 7.2.1 | yes (the patch branch) |
@@ -781,5 +796,5 @@ Run it before B19.
 | B22 | [47175308857](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47175308857) | `Project1@v8.2.0`, `Project2@v1.4.0`, `Project3@v1.1.0`, `Project4@v1.1.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.0 in `net10.0` and `net11.0` | yes |
 | B23 | [47176437474](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47176437474) (attempt 2) | `Project1@v8.2.1`, `Project2@v1.4.1`, `Project3@v1.1.1`, `Project4@v1.1.1` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.1 | yes |
 | B24 (betas) | [47178690175](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47178690175) (`--ref feature/b24`) | `Project1@v8.3.0-beta-feature-b24.0` and the three dependents' `-beta-feature-b24.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.3.0-beta-feature-b24.0 | yes |
-| B25 (stable) | [47181070583](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47181070583) (waiting for approval) | none yet | none yet | | partly: waits before any tag |
+| B25 (stable) | [47182510665](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47182510665) (approved; [47181070583](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47181070583) cancelled) | `Project1@v8.2.2`, `Project2@v1.4.2`, `Project3@v1.1.2`, `Project4@v1.1.2` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.2 | yes: waited before any tag |
 | B25 (beta) | [47180754780](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47180754780) (`--ref lab/b25-beta`) | `Project1@v8.2.2-beta-lab-b25-beta.0` and the three dependents' `-beta-lab-b25-beta.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.2-beta-lab-b25-beta.0 | yes: no wait |

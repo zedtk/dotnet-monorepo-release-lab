@@ -58,9 +58,9 @@ These are the rules a repository must follow to reproduce this workflow. Each on
 -   **Write `BREAKING CHANGE:` with a space.** Nx ignores the hyphenated form the specification allows ([chapter 3](#3-commit-messages-decide-the-bump)).
 -   **Revert a released change with a `fix(<Project>): revert <subject>` commit**, not with `git revert`'s default message, which releases nothing ([chapter 8](#8-reverts-and-dependency-updates)).
 -   **Leave a few minutes between two releases**, until the feed lists the previous versions: package validation downloads them ([chapter 9](#9-failure-handling)).
+-   **Keep test-only package versions next to the tests** (`packages/<project>/test/Directory.Packages.props`), so that their updates release nothing; Dependabot updates them as `chore:` ([chapter 8](#8-reverts-and-dependency-updates)).
+-   **Never delete a GitHub release.** Immutable releases are on: a deleted release can never be recreated on its tag ([chapter 10](#10-production-protections)).
 -   **Stable versions are released only from `main`.** Any other branch releases betas ([Releases from other branches](#releases-from-other-branches)).
-
-How tooling updates (test and analyzer packages) are released is still to decide ([chapter 8](#8-reverts-and-dependency-updates)).
 
 ## How each behavior is handled, and how to reproduce it
 
@@ -253,7 +253,7 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 
     This publish-only mode skips `nx release`. It checks out the commit the tags point to (all the tags must point to one commit), then builds, packs and pushes those versions. It pushes with `--skip-duplicate`, so it can finish a partial push and be run again safely. With `-f dry-run=true`, it packs without logging in, and uploads the packages as a run artifact. "Re-run failed jobs" is no substitute: see [chapter 9](#9-failure-handling).
 -   **Dry run by default.** The `dry-run` input defaults to `true`. It runs `nx release --skip-publish --dry-run`, and skips the login, build, pack and push steps. The run computes and logs the versions, and creates nothing.
--   **Undo.** `gh release delete <tag> --cleanup-tag --yes` deletes a GitHub release and its tag. This works because the repository's immutable releases setting is off. Running the workflow again recreates them.
+-   **Undo, while immutable releases are off.** `gh release delete <tag> --cleanup-tag --yes` deletes a GitHub release and its tag, and running the workflow again recreates them. Since B19, immutable releases and the tag ruleset are on, so this no longer works: a tag cannot be deleted, and a deleted release can never be recreated on its tag ([chapter 10](#10-production-protections)).
 -   **Limits of the undo.**
     -   **The feed keeps its packages:** a version already pushed cannot be replaced, so the replayed push fails with 409. The workflow pushes without `--skip-duplicate`, so that a duplicate fails loudly.
     -   **Tags move:** Nx tags the current `HEAD`, so a replayed tag points to a later commit than the one its package was built from.
@@ -265,7 +265,7 @@ Stable releases come only from `main`. A run started on any other branch (`gh wo
 -   **Go live by changing the target, not the workflow.** Create the same policy on nuget.org, set `NUGET_SOURCE` to `https://api.nuget.org/v3/index.json`, and drop `token-service-url` and `audience` (their defaults point at nuget.org). Keep the policy restricted to the workflow file and the package ID prefix.
 -   **Keep `dry-run` defaulting to `true`**, and keep the login before `nx release`.
 -   **Recover from a failed publish with publish-only mode, not by deleting tags.** Copy the workflow's `publish-tags` input and its steps: "Check the tags to publish and check out their commit", the publish-only login, and "Explain how to finish the publish". Deleting the tags instead would release the next run from a different commit, and lose the GitHub releases. If the tagged commit itself cannot be built, fix it in a new commit and release the next version. The `fail-before-push` input only exists to test this path, and can be dropped.
--   **Decide on immutable releases.** Leave them off while experimenting, so that tags and releases can be deleted and replayed. Turn them on for production releases: a published version then can never be retagged. `gh api repos/<owner>/<repo>/immutable-releases` shows the setting.
+-   **Decide on immutable releases.** Leave them off while experimenting, so that tags and releases can be deleted and replayed. Turn them on for production releases: a published version then can never be retagged. `gh api repos/<owner>/<repo>/immutable-releases` shows the setting. The lab turned them on in B19.
 -   **On the feed, move forward instead of replaying.** To fix a bad version, release the next one, and unlist the bad one on the gallery if needed.
 
 **Proven here** (B5, B7):
@@ -319,9 +319,9 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 -   **Revert a released change with a `fix(<Project>): revert <subject>` commit**, with a body that explains why and does not contain "This reverts commit", so that consumers get a new version without the change. Use `git revert` only for a change not released yet, knowing that the reverted commit still counts.
 -   **Decide whether a dependency update releases every package.** The lab keeps it: a version in `Directory.Packages.props` is a build input of every package. To narrow it, override the `build:release` inputs in `nx.json` without `{workspaceRoot}/Directory.Packages.props`; verified locally, the file then counts for no project, not even the one that uses the package, so its updates release nothing.
 -   **Release runtime dependency updates as `fix`.** Set Dependabot's `commit-message.prefix` to `fix` for NuGet, and squash-merge its PRs.
--   **Tooling updates** (TUnit, Roslynator, SourceLink): with `fix`, each one releases every package; with `chore`, runtime updates release nothing. Two `nuget` entries for the same directory, one per prefix, are refused: Dependabot requires entries for one ecosystem and target branch not to overlap in directories. Moving the test-only versions into a nested `Directory.Packages.props` next to the tests (importing the root one with `GetPathOfFileAbove`) builds, and that file counts for no released package, so it could get its own entry with `prefix: chore`. Whether Dependabot updates such a nested file is still to verify, and the decision is still to take. Analyzers and SourceLink run in the packages' own build, and would stay in the root file.
+-   **Tooling updates** (TUnit, Roslynator, SourceLink): with `fix`, each one releases every package; with `chore`, runtime updates release nothing. Two `nuget` entries for the same directory, one per prefix, are refused: Dependabot requires entries for one ecosystem and target branch not to overlap in directories. The lab moves the test-only versions (TUnit) into `packages/project1/test/Directory.Packages.props`, which imports the root file (`<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)..'))" />`) and counts only for the test project. That folder gets its own Dependabot entry with `prefix: chore` and `allow: TUnit*`, and the root entry ignores `TUnit*`. Analyzers and SourceLink run in the packages' own build, so they stay in the root file, and their updates release every package as `fix`.
 
-**Proven here** (B13, B14, B15): `git revert` of the released fix in Project1 7.1.1 released nothing, so 7.1.1, with the reverted change, stayed the latest version; `fix(Project1): revert ...` gave 7.1.3. Adding `Microsoft.Extensions.Logging.Abstractions` to Project2 with `feat(Project2):` also gave Project1 a patch; bumping it with `fix(Project2):` released all four packages. Dependabot's `fix: Bump Microsoft.Extensions.Logging.Abstractions from 8.0.1 to 11.0.0`, squash-merged, released all four with a patch; the same change as `chore(deps):` released nothing.
+**Proven here** (B13, B14, B15): `git revert` of the released fix in Project1 7.1.1 released nothing, so 7.1.1, with the reverted change, stayed the latest version; `fix(Project1): revert ...` gave 7.1.3. Adding `Microsoft.Extensions.Logging.Abstractions` to Project2 with `feat(Project2):` also gave Project1 a patch; bumping it with `fix(Project2):` released all four packages. Dependabot's `fix: Bump Microsoft.Extensions.Logging.Abstractions from 8.0.1 to 11.0.0`, squash-merged, released all four with a patch; the same change as `chore(deps):` released nothing. With the TUnit versions next to the tests, Dependabot closed its three `fix:` TUnit PRs and opened `chore: Bump TUnit, TUnit.Assertions and TUnit.Engine`, which changes only the nested file; merged, it released nothing.
 
 ### 9. Failure handling
 
@@ -341,17 +341,27 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 
 ### 10. Production protections
 
-_Partly proven._ The rulesets and immutable releases (B19) are not run yet, and the stable approval gate (B25) is waiting for its first approval.
-
 **How it works.**
 
--   **The trusted publishing policy** names the repository owner and the repository by GitHub ID, and the workflow file. A token from another workflow of the same repository is refused: `Token exchange failed (HTTP 401) ... Workflow mismatch for policy 'dotnet-monorepo-release-lab': expected 'release.yml', actual 'policy-check.yml'`. Whether a fork is refused is still to check.
--   **The approval gate.** The release job sets `environment: ${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}`. A real run from `main` (publish-only included) waits for a reviewer of the `nuget-stable` environment before the job starts, so before any tag exists. An empty name means no environment: dry runs and betas start at once. The policy, which has no environment, still accepts the betas' login. Whether it accepts the token of a job in `nuget-stable`, and whether a policy can require that environment, is still to observe.
+-   **The trusted publishing policy** names the repository owner and the repository by GitHub ID, and the workflow file. A token from another workflow of the same repository is refused (`Workflow mismatch for policy 'dotnet-monorepo-release-lab': expected 'release.yml', actual 'policy-check.yml'`), and so is one from a fork (`No matching trust policy owned by user 'GuyLescalier' was found`). The policy does not restrict the branch or the environment, so the workflow decides who may publish stable versions.
+-   **The approval gate.** The release job sets `environment: ${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}`. A real run from `main`, publish-only included, waits for a reviewer of the `nuget-stable` environment before the job starts, so before any tag exists. An empty name means no environment: dry runs and betas start at once. The policy, which has no environment, accepts both the gated job's token and the betas' token.
+-   **Rulesets.** `main` requires a pull request, and refuses force pushes and deletion. Release tags (`refs/tags/*@v*`) refuse update and deletion. Nx's push leaves `main` untouched (it is already up to date), so the `main` ruleset never blocks a release.
+-   **Immutable releases.** Releases created while the setting is on have `immutable: true`; earlier ones stay mutable. Together with the tag ruleset, a published version can no longer be retagged or replayed: recover with the publish-only retry, which writes no ref, or by releasing the next version.
 
-**In another repository.** Keep the policy restricted to the workflow file and the package ID prefix, and create a `nuget-stable` environment with required reviewers. The rest of this chapter waits for B19 and B25.
+**In another repository.**
 
-**Proven here** (B18, B25, partly): the other workflow was refused by the policy. A dry run on `main` and a beta run did not wait; a stable run on `main` is waiting for approval, with no tag created.
+-   **Keep the policy restricted** to the workflow file and the package ID prefix.
+-   **Create a `nuget-stable` environment** with required reviewers, and use the `environment:` expression above. To enforce the gate in the policy too, the documentation allows a policy "Environment", checked only if set. A policy requiring `nuget-stable` refuses the betas, which then need their own policy: give them a `nuget-beta` environment without reviewers and a policy requiring it, so that every login needs an environment. This was not tested here.
+-   **Do not restrict tag creation** in the tag ruleset: `GITHUB_TOKEN` then cannot push the tags (`Cannot create ref due to creations being restricted`), and the GitHub Actions app cannot be a bypass actor (`must be part of the ruleset source or owner organization`). Keeping creation restricted needs a deploy key or a GitHub App token in the workflow, so a stored secret.
+-   **Turn immutable releases on** for production, and **never delete a release** afterwards: `gh release delete` still deletes an immutable release (only its tag is protected), and the release can then never be recreated (`tag_name was used by an immutable release`).
+-   **Validate before tagging** ([chapter 11](#11-package-quality)): with these protections, a failure after tagging cannot be undone.
 
+**Proven here** (B18, B19, B25):
+
+-   `policy-check.yml` in this repository and in a fork were both refused by the policy.
+-   A dry run on `main` and a beta run did not wait. A stable run waited before the job started, with no tag; once approved, it released Project1 8.2.2 and its dependents, the login accepted.
+-   A direct push to `main` was refused (`Changes must be made through a pull request`). With tag creation restricted, a release run pushed no tag and created no release; without that rule, it released Project1 8.2.3 and its dependents, all `immutable: true`.
+-   Deleting the tag `Project4@v1.1.3` was refused; `gh release delete --cleanup-tag` deleted its release anyway, and recreating it was refused. The publish-only retry of the four tags still succeeded, skipping the duplicates.
 ### 11. Package quality
 
 **How it works.**

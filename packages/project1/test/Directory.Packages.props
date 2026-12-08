@@ -3,8 +3,8 @@
     <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)..'))" />
 
     <ItemGroup>
-        <PackageVersion Include="TUnit" Version="1.90.2" />
-        <PackageVersion Include="TUnit.Assertions" Version="1.90.2" />
-        <PackageVersion Include="TUnit.Engine" Version="1.90.2" />
+        <PackageVersion Include="TUnit" Version="1.90.6" />
+        <PackageVersion Include="TUnit.Assertions" Version="1.90.6" />
+        <PackageVersion Include="TUnit.Engine" Version="1.90.6" />
     </ItemGroup>
 </Project>

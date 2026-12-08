@@ -7,11 +7,6 @@
         <!-- Runtime dependencies -->
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
 
-        <!-- Testing -->
-        <PackageVersion Include="TUnit" Version="1.90.2" />
-        <PackageVersion Include="TUnit.Assertions" Version="1.90.2" />
-        <PackageVersion Include="TUnit.Engine" Version="1.90.2" />
-
         <!-- Code Analyzers -->
         <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
         <PackageVersion Include="Roslynator.CodeAnalysis.Analyzers" Version="5.0.1" />

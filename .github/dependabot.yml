@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Runtime and build dependencies of the packages: an update is a fix, released with every package (see the README, chapter 8).
   - package-ecosystem: nuget
     directory: /
     schedule:
@@ -7,6 +8,18 @@ updates:
     commit-message:
       prefix: fix
       include: scope
+    ignore:
+      - dependency-name: "TUnit*"
+  # Test-only dependencies, whose versions are next to the tests: an update releases nothing.
+  - package-ecosystem: nuget
+    directory: /packages/project1/test
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    allow:
+      - dependency-name: "TUnit*"
   - package-ecosystem: github-actions
     directory: /
     schedule:

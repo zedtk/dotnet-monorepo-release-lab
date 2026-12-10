@@ -3,7 +3,8 @@ name: Pull request
 on:
   pull_request:
     branches: [main]
-    # edited: the PR title decides the bump, so a retitle must recompute it.
+    # edited: the PR title decides the bump, so a retitle must recompute it. Every edit runs the whole check: a skipped
+    # job reports "skipped", which the required check accepts, so it would hide an earlier failure on the same commit.
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -11,8 +12,6 @@ permissions:
 
 jobs:
   check:
-    # Description-only edits change nothing the check computes; title and base changes do.
-    if: github.event.action != 'edited' || github.event.changes.title != null || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
       # The pull request's merge commit, with the whole history and the tags: Nx computes versions from them.

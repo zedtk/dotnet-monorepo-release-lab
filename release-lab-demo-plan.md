@@ -728,7 +728,7 @@ Run it before B19.
 
 The policy only checks the workflow file name (B18), and the approval gate (B25) lives inside that file: anyone with write access can change `release.yml` on a branch, drop the gate, run it from that branch, and get a publish key without approval.
 
-**Decision (2026-12-10, the user):** keep the gap. Betas publish from any branch, and write access is enough to publish. The `nuget-stable` environment is removed; a guard in the workflow blocks branch-related mistakes, and a daily feed audit detects anything published outside the process. If the repository gets more contributors with write access, the fix is an environment restricted to `main` and a protected `next` branch, required by the NuGet policy. Steps 2 to 8 of the original plan are **superseded by decision**; their evidence so far is kept.
+**Decision (2026-12-10, the user):** keep the gap. Betas publish from any branch, and write access is enough to publish. The `nuget-stable` environment is removed; a guard in the workflow blocks branch-related mistakes, and a daily feed audit detects versions without their release tag: mistakes and unnoticed publishes, not a deliberate attacker with write access, who can also push the tag (tag creation is open, B4). The independent signal is the NuGet account's push notification emails (to check on nuget.org at go-live). If the repository gets more contributors with write access, the fix is an environment restricted to `main` and a protected `next` branch, required by the NuGet policy. Steps 2 to 8 of the original plan are **superseded by decision**; their evidence so far is kept.
 
 1. [x] **Show the gap.** On `lab/b26-gap`, reduce `release.yml`'s job to checkout and the same `NuGet/login@v1` step as on `main`: same file name, no `environment:`, `permissions: { id-token: write, contents: read }`. Check it with actionlint, push the branch (no PR), and run `gh workflow run release.yml --ref lab/b26-gap`. Expected: the login succeeds.
 2. [x] ~~**Restrict the environment.** Set `nuget-stable`'s deployment branches to `main` only.~~ Superseded by decision (done, then the environment was deleted).
@@ -748,17 +748,35 @@ After the decision:
 
 -   Step 1 ([48546146300](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48546146300), `lab/b26-gap` at `ae95224`, no PR): **the gap is real.** The login step logged `Successfully exchanged OIDC token for NuGet API key.`, with no environment, no approval and no deployment. Nothing was pushed: the job had no other step.
 -   Step 2: `nuget-stable` before: required reviewer `GuyLescalier`, "Prevent self-review" off, `deployment_branch_policy: null` (any branch). After: the same reviewer, `deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }`, and one branch policy, `main` (type `branch`). Superseded by decision: the environment was deleted in step 10.
--   Step 3: stopped by the user before any result was recorded. The user had added `nuget-stable` to the policy's environment field, and cleared it again for step 10. What the gallery offers for several policies on the same packages was not recorded.
+-   Step 3: stopped by the user before any result was recorded. The user had added `nuget-stable` to the policy's environment field, and cleared it again for step 10. Whether the gallery accepts several policies for the same packages is **moot**: there is one policy.
 -   Step 9 (#28, squash-merged as `4046afe`): **verified**, the PR's own description edit cancelled the first check run ([48551690693](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48551690693)); the PR stayed `BLOCKED` (`check: CANCELLED`, then in progress) until the latest run ([48551726301](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48551726301)) passed, then `CLEAN`. Before the PR, `versions.js audit` run locally found 123 feed versions, all with their tags; in a throwaway local clone with `Project3@v1.1.3` and `Project1@v8.3.0-beta-feature-b24.0` deleted, it failed and listed exactly those two.
 -   Step 10: environment deleted after #28 (`total_count: 0`); `lab/b26-gap` deleted.
 -   Step 11 ([48552799624](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48552799624), PR #29 squash-merged as `04dbe1c`): no pending deployment and no deployment created; the guard passed (`Branch main: pre-release id 'none, stable release'`); the four baselines were on the feed at once; the login was accepted; Project1 8.2.4, Project2 1.4.4, Project3 1.1.4 and Project4 1.1.4 published, their releases `immutable: true`.
 -   Step 12 ([48553756872](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48553756872), `fix/b26-beta` at `a45902d`, no PR): pre-release id `beta-fix-b26-beta`, the guard passed. **Observed:** the baseline wait worked, `Waiting for ZeDTK.ReleaseLab.Project2 1.4.4 on the feed` at 0, 30 and 60 s, then found. Project1 8.2.5-beta-fix-b26-beta.0 and the three dependents' `-beta-fix-b26-beta.0` (1.4.5, 1.1.5, 1.1.5) published.
 -   Step 13 ([48554345041](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48554345041), `workflow_dispatch`): success, `0 without a matching tag` for each package (34, 36, 29 and 28 versions: the stable versions of step 11 were listed, the betas of step 12 not yet).
 
+### B27. Pin every action to a commit SHA (behavior 10)
+
+With publishing open to every branch (B26), the release job's OIDC token is the publish key, and a compromised action running in it is the likeliest way to get one. A tag can be moved; a commit SHA cannot.
+
+1. [x] In `release.yml`, `pr.yml` and `feed-audit.yml`, replace each `uses: x@vN` with `uses: x@<full sha> # vN.N.N`, the SHA of the exact tag the major tag currently resolves to (`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, dereferencing annotated tags). Check with actionlint.
+2. [x] Check that Dependabot's `github-actions` entry still updates SHA-pinned actions and their version comments; if possible, show it on a throwaway branch pinned to a previous release, not merged.
+3. [x] README: the pinning rule in Conventions and chapter 10, with the reason.
+
+**Results** (2026-12-10):
+
+-   Step 1: 10 references in 3 files, 5 actions:
+    -   `actions/checkout@v7` → `v7.0.1`, `3d3c42e5aac5ba805825da76410c181273ba90b1` (lightweight tag; the major tag points to the same commit)
+    -   `actions/setup-dotnet@v6` → `v6.1.0`, `0f4a354dd5547a28c70b7853dbd95d5b67886e73` (lightweight tag; the major tag points to the same commit)
+    -   `actions/setup-node@v7` → `v7.2.0`, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (lightweight tag; the major tag points to the same commit)
+    -   `actions/upload-artifact@v7` → `v7.0.2`, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (lightweight tag; the major tag points to the same commit)
+    -   `NuGet/login@v1` → `v1.2.0`, `8d196754b4036150537f80ac539e15c2f1028841` (lightweight tag; the major tag points to the same commit)
+-   Step 2: **from the source, not from a run.** dependabot-core's `github_actions` updater keeps SHA refs as SHAs and rewrites the version comment: `VersionCommenter` (`github_actions/lib/dependabot/github_actions/file_updater/workflow_updater/version_commenter.rb`) finds the most specific version tag of the new SHA and writes ` # <tag>`. **Not shown on a throwaway branch:** Dependabot version updates scan the default branch; another branch needs a `target-branch` entry in `dependabot.yml` on the default branch, so the demonstration would need a change merged to `main`.
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B26).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B26 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B27).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B27 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote

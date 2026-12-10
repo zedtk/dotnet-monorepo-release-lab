@@ -727,8 +727,8 @@ Run it before B19.
 
 The policy only checks the workflow file name (B18), and the approval gate (B25) lives inside that file: anyone with write access can change `release.yml` on a branch, drop the gate, run it from that branch, and get a publish key without approval. Nothing is published from a branch in steps 1 to 6.
 
-1. [ ] **Show the gap.** On `lab/b26-gap`, reduce `release.yml`'s job to checkout and the same `NuGet/login@v1` step as on `main`: same file name, no `environment:`, `permissions: { id-token: write, contents: read }`. Check it with actionlint, push the branch (no PR), and run `gh workflow run release.yml --ref lab/b26-gap`. Expected: the login succeeds. Keep the branch for step 5.
-2. [ ] **Restrict the environment.** Set `nuget-stable`'s deployment branches to `main` only (custom branch policy, by API). Record the settings before and after.
+1. [x] **Show the gap.** On `lab/b26-gap`, reduce `release.yml`'s job to checkout and the same `NuGet/login@v1` step as on `main`: same file name, no `environment:`, `permissions: { id-token: write, contents: read }`. Check it with actionlint, push the branch (no PR), and run `gh workflow run release.yml --ref lab/b26-gap`. Expected: the login succeeds. Keep the branch for step 5.
+2. [x] **Restrict the environment.** Set `nuget-stable`'s deployment branches to `main` only (custom branch policy, by API). Record the settings before and after.
 3. [ ] **Require the environment in the policy** (the user, on int.nugettest.org). Record what the gallery offers: the environment field, and whether several policies can cover the same packages.
 4. [ ] **Stable release still works.** A `fix(Project1):` PR, merged, then a real run on `main`. Expected: approval wait, login accepted, four packages published.
 5. [ ] **The gap is closed.** Run the step 1 workflow again. Expected: login refused. Then add `environment: nuget-stable` to it and run again. Expected: the job is rejected by the environment's branch rule before any step. Delete `lab/b26-gap`.
@@ -737,6 +737,11 @@ The policy only checks the workflow file name (B18), and the approval gate (B25)
 8. [ ] README update: chapter 10, "Production protections", and the tag-creation point.
 
 Before step 4, one PR (`ci: wait for validation baselines and cancel superseded PR checks`): "Validate before tagging" waits up to 10 minutes for each baseline on the feed, and `pr.yml` cancels superseded runs. **To verify:** a cancelled run leaves the merge blocked until the latest run passes.
+
+**Results** (2026-12-10):
+
+-   Step 1 ([48546146300](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48546146300), `lab/b26-gap` at `ae95224`, no PR): **the gap is real.** The login step logged `Successfully exchanged OIDC token for NuGet API key.`, with no environment, no approval and no deployment. Nothing was pushed: the job had no other step.
+-   Step 2: `nuget-stable` before: required reviewer `GuyLescalier`, "Prevent self-review" off, `deployment_branch_policy: null` (any branch). After: the same reviewer, `deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }`, and one branch policy, `main` (type `branch`).
 
 ## C. Document
 

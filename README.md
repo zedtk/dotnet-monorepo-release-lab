@@ -340,7 +340,7 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 -   After a rejected push, start a new run, not a re-run.
 -   Keep the wait for the baselines before "Validate before tagging", or leave a few minutes between two releases.
 
-**Proven here** (B16, B17, and B20, B23): after a run stopped on purpose after `nx release`, "Re-run failed jobs" first went green with `0 package(s) to push`; with the check, it failed with `Attempt 2 released nothing: this commit already carries Project1@v7.1.7 Project2@v1.3.3 Project3@v1.0.15 Project4@v1.0.14`, and the publish-only retry pushed all four. A `docs:` commit pushed during a 120 s wait got the push rejected, with no tag or release; a new run then released. Three runs started minutes after a release failed on NU1102: once after tagging (before the validation step existed), twice before tagging.
+**Proven here** (B16, B17, and B20, B23): after a run stopped on purpose after `nx release`, "Re-run failed jobs" first went green with `0 package(s) to push`; with the check, it failed with `Attempt 2 released nothing: this commit already carries Project1@v7.1.7 Project2@v1.3.3 Project3@v1.0.15 Project4@v1.0.14`, and the publish-only retry pushed all four. A `docs:` commit pushed during a 120 s wait got the push rejected, with no tag or release; a new run then released. Three runs started minutes after a release failed on NU1102: once after tagging (before the validation step existed), twice before tagging. With the wait (B26), a beta run started right after a stable release logged `Waiting for ZeDTK.ReleaseLab.Project2 1.4.4 on the feed` three times, 30 s apart, then validated and released.
 
 ### 10. Production protections
 
@@ -362,9 +362,10 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 -   **Never skip a required check's job with `if:`.** A skipped job reports `skipped`, which a required check accepts, and it is the latest run for that commit: a job skipped on a description edit turned a PR whose check had failed from blocked to mergeable. Run the whole check on every event that triggers it, or leave the event out of the triggers.
 -   **Validate before tagging** ([chapter 11](#11-package-quality)): with these protections, a failure after tagging cannot be undone.
 
-**Proven here** (B18, B19, B25):
+**Proven here** (B18, B19, B25, B26):
 
 -   `policy-check.yml` in this repository and in a fork were both refused by the policy.
+-   B26: `release.yml` reduced to the login on a branch, with no environment, got a publish key (`Successfully exchanged OIDC token for NuGet API key.`). After the decision, a stable run on `main` published four packages with no approval step, a run from `fix/b26-beta` published four `-beta-fix-b26-beta.0` packages, and the feed audit found every feed version with its tag; in a local clone with two tags deleted, it listed exactly those two versions.
 -   A dry run on `main` and a beta run did not wait. A stable run waited before the job started, with no tag; once approved, it released Project1 8.2.2 and its dependents, the login accepted (B25; the `nuget-stable` environment was removed by the B26 decision).
 -   A direct push to `main` was refused (`Changes must be made through a pull request`). With tag creation restricted, a release run pushed no tag and created no release; without that rule, it released Project1 8.2.3 and its dependents, all `immutable: true`.
 -   Deleting the tag `Project4@v1.1.3` was refused; `gh release delete --cleanup-tag` deleted its release anyway, and recreating it was refused. The publish-only retry of the four tags still succeeded, skipping the duplicates.

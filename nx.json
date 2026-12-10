@@ -8,9 +8,7 @@
     ],
     "production": [
       "default",
-      "!{projectRoot}/**/*.spec.cs",
       "!{projectRoot}/test/**/*",
-      "!{projectRoot}/**/*.Tests/**/*",
       "!{projectRoot}/**/bin/**/*",
       "!{projectRoot}/**/obj/**/*"
     ],
@@ -36,16 +34,6 @@
       ],
       "inputs": [
         "default",
-        "^production"
-      ]
-    },
-    "pack": {
-      "cache": true,
-      "dependsOn": [
-        "build:release"
-      ],
-      "inputs": [
-        "production",
         "^production"
       ]
     }

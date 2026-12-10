@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- shortcut: SDK 11.0.101 fails to copy the net10.0 apphost on Linux (MSB3030), remove once a later SDK builds without it -->
+    <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 
   <ItemGroup>

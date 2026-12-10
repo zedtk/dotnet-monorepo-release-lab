@@ -772,6 +772,7 @@ With publishing open to every branch (B26), the release job's OIDC token is the 
     -   `actions/upload-artifact@v7` → `v7.0.2`, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (lightweight tag; the major tag points to the same commit)
     -   `NuGet/login@v1` → `v1.2.0`, `8d196754b4036150537f80ac539e15c2f1028841` (lightweight tag; the major tag points to the same commit)
 -   Step 2: **from the source, not from a run.** dependabot-core's `github_actions` updater keeps SHA refs as SHAs and rewrites the version comment: `VersionCommenter` (`github_actions/lib/dependabot/github_actions/file_updater/workflow_updater/version_commenter.rb`) finds the most specific version tag of the new SHA and writes ` # <tag>`. **Not shown on a throwaway branch:** Dependabot version updates scan the default branch; another branch needs a `target-branch` entry in `dependabot.yml` on the default branch, so the demonstration would need a change merged to `main`.
+-   The PR's own check ([48559043866](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48559043866)) ran on the pins: `Download action repository 'actions/checkout@3d3c42e…' (SHA:3d3c42e…)`, and the same for `setup-dotnet` and `setup-node`. `release.yml`'s pins (`NuGet/login`, `upload-artifact`) are first exercised by the next release run.
 
 ## C. Document
 

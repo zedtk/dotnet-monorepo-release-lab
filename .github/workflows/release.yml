@@ -14,7 +14,7 @@ on:
         type: string
         default: ""
       fail-before-push:
-        description: "Lab only: fail right after nx release, to simulate a failed publish"
+        description: "Lab only: fail the publish job before the push (first attempt only), to simulate a failed publish"
         required: false
         type: boolean
         default: false
@@ -33,13 +33,20 @@ env:
   NUGET_SOURCE: https://apiint.nugettest.org/v3/index.json
 
 jobs:
+  # Everything that runs repository or dependency code (npm install scripts, MSBuild targets of any NuGet package)
+  # runs here, without id-token: it cannot request the OIDC token that becomes the publish key.
   release:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write # GitHub OIDC token for NuGet Trusted Publishing
+    outputs:
+      publish: ${{ steps.pack.outputs.publish }}
+      tags: ${{ steps.pack.outputs.tags }}
 
     steps:
+      - name: Show whether this job can request an OIDC token
+        run: if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then echo "ACTIONS_ID_TOKEN_REQUEST_URL is set"; else echo "ACTIONS_ID_TOKEN_REQUEST_URL is not set"; fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -175,18 +182,6 @@ jobs:
             dotnet pack "$csproj" --no-build -c Release -o "$RUNNER_TEMP/validation"
           done < "$RUNNER_TEMP/planned-projects.txt"
 
-      # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour, enough for the rest of the job.
-      # Logging in before nx release means a login failure stops the run before any tag or GitHub release exists.
-      # Publish-only mode logs in here too, before building.
-      - name: NuGet login (OIDC to temporary API key)
-        if: ${{ inputs.dry-run == false }}
-        id: nuget-login
-        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
-        with:
-          user: GuyLescalier
-          token-service-url: https://int.nugettest.org/api/v2/token
-          audience: https://int.nugettest.org
-
       # Lab only: leave time to push to main while the runner still has the old commit.
       - name: Wait before nx release
         if: ${{ inputs.publish-tags == '' && inputs.wait-before-release > 0 }}
@@ -206,14 +201,6 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry-run }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Lab only: leave the tags and GitHub releases without packages, as a failed build, pack or push would.
-      # Only on the first attempt, so that "Re-run failed jobs" behaves like a re-run after a transient failure.
-      - name: Simulate a failed publish
-        if: ${{ inputs.publish-tags == '' && inputs.fail-before-push && github.run_attempt == 1 }}
-        run: |
-          echo "::error::fail-before-push is set: stopping right after nx release"
-          exit 1
 
       - name: List the tags created by this run
         if: ${{ inputs.dry-run == false && inputs.publish-tags == '' }}
@@ -265,6 +252,8 @@ jobs:
       - name: Pack the packages of the released tags
         if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         id: pack
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
         run: |
           mkdir -p artifacts
           while read -r tag; do
@@ -285,31 +274,23 @@ jobs:
             dotnet pack "$csproj" --no-build -c Release -o artifacts
           done < "$RUNNER_TEMP/released-tags.txt"
           count=$(find artifacts -name '*.nupkg' | wc -l)
-          echo "count=${count}" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [ "$DRY_RUN" = "false" ] && [ "$count" -gt 0 ]; then publish=true; fi
+          {
+            echo "count=${count}"
+            echo "publish=${publish}"
+            echo "tags=$(sort -u "$RUNNER_TEMP/released-tags.txt" | paste -sd ' ' -)"
+          } >> "$GITHUB_OUTPUT"
           echo "${count} package(s) to push"
 
-      - name: Upload the packages (publish-only dry run)
-        if: ${{ inputs.dry-run && inputs.publish-tags != '' }}
+      # The publish job, and a "Re-run failed jobs" attempt of it, download this artifact.
+      - name: Upload the packages
+        if: ${{ steps.pack.outcome == 'success' && steps.pack.outputs.count != '0' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: artifacts/
           if-no-files-found: error
-
-      # --skip-duplicate only in publish-only mode, so a retry can finish a partial push.
-      # In normal mode a version already on the feed must still fail.
-      - name: Publish to the NuGet test gallery
-        if: ${{ inputs.dry-run == false && steps.pack.outputs.count != '0' }}
-        env:
-          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-          SKIP_DUPLICATE: ${{ inputs.publish-tags != '' }}
-        run: |
-          extra=()
-          if [ "$SKIP_DUPLICATE" = "true" ]; then extra=(--skip-duplicate); fi
-          dotnet nuget push "artifacts/*.nupkg" \
-            --api-key "$NUGET_API_KEY" \
-            --source "$NUGET_SOURCE" \
-            "${extra[@]}"
 
       # Tags-first order: a failure after nx release leaves tags and GitHub releases without packages.
       # Only tags that reached GitHub can be published by a retry.
@@ -344,5 +325,82 @@ jobs:
             echo
             echo '```bash'
             echo "gh workflow run release.yml${ref} -f dry-run=false -f publish-tags=\"${pushed[*]}\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The only job that can request the OIDC token that becomes the publish key. It runs no repository code: no
+  # checkout, no npm or NuGet restore, no build. It pushes the packages the release job built, with the runner's dotnet.
+  publish:
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Show whether this job can request an OIDC token
+        run: if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then echo "ACTIONS_ID_TOKEN_REQUEST_URL is set"; else echo "ACTIONS_ID_TOKEN_REQUEST_URL is not set"; fi
+
+      - name: Download the packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: packages
+          path: artifacts
+
+      # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour.
+      - name: NuGet login (OIDC to temporary API key)
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: GuyLescalier
+          token-service-url: https://int.nugettest.org/api/v2/token
+          audience: https://int.nugettest.org
+
+      # Lab only: leave the tags and GitHub releases without packages, as a failed push would.
+      # Only on the first attempt, so that "Re-run failed jobs" behaves like a re-run after a transient failure.
+      - name: Simulate a failed publish
+        if: ${{ inputs.fail-before-push && github.run_attempt == 1 }}
+        run: |
+          echo "::error::fail-before-push is set: stopping the publish job before the push"
+          exit 1
+
+      # --skip-duplicate only in publish-only mode, so a retry can finish a partial push.
+      # In normal mode a version already on the feed must still fail.
+      - name: Publish to the NuGet test gallery
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          SKIP_DUPLICATE: ${{ inputs.publish-tags != '' }}
+        run: |
+          echo "dotnet $(dotnet --version)"
+          extra=()
+          if [ "$SKIP_DUPLICATE" = "true" ]; then extra=(--skip-duplicate); fi
+          dotnet nuget push "artifacts/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source "$NUGET_SOURCE" \
+            "${extra[@]}"
+
+      # The tags and GitHub releases exist. A re-run of this job pushes the same packages, from this run's artifact.
+      - name: Explain how to finish the publish
+        if: ${{ failure() }}
+        env:
+          TAGS: ${{ needs.release.outputs.tags }}
+        run: |
+          ref=""
+          if [ "$GITHUB_REF_NAME" != "main" ]; then printf -v ref ' --ref %q' "$GITHUB_REF_NAME"; fi
+          {
+            echo "### Publish failed"
+            echo
+            echo "These tags and their GitHub releases exist, but their packages may not be on the feed: \`${TAGS}\`."
+            echo
+            echo "Fix the cause, then re-run only this job, with the same packages:"
+            echo
+            echo '```bash'
+            echo "gh run rerun ${GITHUB_RUN_ID} --failed"
+            echo '```'
+            echo
+            echo "If part of the push went through, a re-run fails on the versions already pushed. Use publish-only mode instead, which skips them:"
+            echo
+            echo '```bash'
+            echo "gh workflow run release.yml${ref} -f dry-run=false -f publish-tags=\"${TAGS}\""
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

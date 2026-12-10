@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      extra-package:
+        description: "Lab only: add a renamed copy of a package to the artifact, to test the publish job's check (it can only push an existing version)"
+        required: false
+        type: boolean
+        default: false
       wait-before-release:
         description: "Lab only: seconds to wait just before nx release, to let main move during a release"
         required: false
@@ -283,6 +288,13 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "${count} package(s) to push"
 
+      # Lab only: an unannounced file in the artifact. A copy keeps its content, so even pushed it would only repeat a version.
+      - name: Add an unannounced package to the artifact
+        if: ${{ inputs.extra-package && steps.pack.outcome == 'success' && steps.pack.outputs.count != '0' }}
+        run: |
+          first=$(find artifacts -name '*.nupkg' | sort | head -n 1)
+          cp "$first" "artifacts/$(basename "$first" | sed -E 's/\.[0-9]+\.[0-9]+\.[0-9]+.*\.nupkg$/.99.0.0.nupkg/')"
+          ls artifacts
       # The publish job, and a "Re-run failed jobs" attempt of it, download this artifact.
       - name: Upload the packages
         if: ${{ steps.pack.outcome == 'success' && steps.pack.outputs.count != '0' }}
@@ -347,6 +359,44 @@ jobs:
           name: packages
           path: artifacts
 
+      # The release job runs build code: push only the packages of the tags it announced, under the names and with
+      # the IDs and versions they claim, and fail before the login otherwise.
+      - name: Check the packages against the released tags
+        env:
+          TAGS: ${{ needs.release.outputs.tags }}
+        run: |
+          expected=$(for tag in $TAGS; do
+            project="${tag%@v*}"
+            version="${tag#*@v}"
+            printf '%s\n' "ZeDTK.ReleaseLab.${project}.${version}.nupkg" "ZeDTK.ReleaseLab.${project}.${version}.snupkg"
+          done | sort)
+          actual=$(find artifacts -type f -printf '%P\n' | sort)
+          problems=()
+          while read -r f; do problems+=("missing: ${f}"); done < <(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") | grep .)
+          while read -r f; do problems+=("not announced: ${f}"); done < <(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") | grep .)
+          # dotnet nuget push reads the ID and version inside the package, not its file name.
+          while read -r f; do
+            if ! nuspec=$(unzip -p "artifacts/${f}" '*.nuspec' 2> /dev/null); then
+              problems+=("not a package: ${f}")
+              continue
+            fi
+            id=$(sed -n 's:.*<id>\(.*\)</id>.*:\1:p' <<< "$nuspec" | head -n 1)
+            version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' <<< "$nuspec" | head -n 1)
+            if [[ "$id" != ZeDTK.ReleaseLab.* ]]; then problems+=("ID outside ZeDTK.ReleaseLab.*: ${f} (${id})"); fi
+            if [ "${id}.${version}.${f##*.}" != "$f" ]; then problems+=("content does not match the name: ${f} contains ${id} ${version}"); fi
+          done <<< "$actual"
+          if [ "${#problems[@]}" -gt 0 ]; then
+            {
+              echo "### The artifact does not match the released tags"
+              echo
+              echo "Announced: \`${TAGS}\`. Nothing was pushed, and the job did not log in."
+              echo
+              for p in "${problems[@]}"; do echo "- ${p}"; done
+            } >> "$GITHUB_STEP_SUMMARY"
+            for p in "${problems[@]}"; do echo "::error::${p}"; done
+            exit 1
+          fi
+          echo "The artifact holds exactly the packages of: ${TAGS}"
       # Trusted Publishing: trade the OIDC token for a NuGet API key valid one hour.
       - name: NuGet login (OIDC to temporary API key)
         id: nuget-login

@@ -793,10 +793,26 @@ With publishing open to every branch (B26), the release job's OIDC token is the 
 -   Step 4 ([48574467798](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48574467798)): attempt 1 tagged the four `-beta-fix-b28-beta.1` versions; `publish` logged in, then `fail-before-push is set: stopping the publish job before the push`, and its summary gave `gh run rerun 48574467798 --failed` and the publish-only command. `gh run rerun --failed`: **verified**, attempt 2 re-ran only `publish` (`release` kept its attempt 1 start, 14:59:01; `publish` started 15:01:05), downloaded the artifact uploaded by attempt 1 (ID 16417354524), and pushed the four `.1` packages.
 -   **Tradeoff:** the login used to run before `nx release`, so a policy or login failure stopped the run before any tag. It now runs after tagging; such a failure is finished by "Re-run failed jobs" once fixed.
 
+### B29. Publish pushes only what release announced (behavior 10)
+
+The `release` job runs build code and fills the artifact; `publish` pushed whatever it found there.
+
+1. [x] In `publish`, before the login, check the artifact against `needs.release.outputs.tags`: for each `<Project>@v<version>`, exactly `ZeDTK.ReleaseLab.<Project>.<version>.nupkg` and `.snupkg`. **Added:** read each file's `.nuspec`, since `dotnet nuget push` uses the ID and version inside the package, not the file name: the ID must start with `ZeDTK.ReleaseLab.` and `<id>.<version>` must match the file name. Any problem fails the job before the login, listing the files.
+2. [x] A dry run, then a real run with a lab-only input (`extra-package`) that makes `release` add a renamed copy of a package to the artifact. Expected: `publish` fails before the login, nothing pushed. Kept as lab-only: a copy keeps its content, so even pushed it would only repeat an existing version.
+3. [x] README: chapter 10, the check and the residual risk.
+
+**Results** (2026-12-10, from `ci/publish-check-artifact` and `fix/b29-beta` on top of it, before the merge):
+
+-   Locally, on B28's artifact (run 48570631625): the legitimate packages passed; a renamed copy (not announced, content mismatch), an announced name with another package inside plus a missing `.snupkg`, a non-package file, and a foreign ID (`Evil.Pkg`) each failed with the expected messages.
+-   Step 2, dry run ([48582315920](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48582315920)): `publish` skipped.
+-   Step 2, `extra-package=true` ([48586157382](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586157382)): `release` tagged the four `-beta-fix-b29-beta.0` versions and listed `ZeDTK.ReleaseLab.Project1.99.0.0.nupkg` among the 9 artifact files. `publish`: `not announced: ZeDTK.ReleaseLab.Project1.99.0.0.nupkg` and `content does not match the name: ZeDTK.ReleaseLab.Project1.99.0.0.nupkg contains ZeDTK.ReleaseLab.Project1 8.2.5-beta-fix-b29-beta.0`; NuGet login and push skipped. The feed had no `b29` version and no 99.0.0 afterwards.
+-   Then, publish-only for the four tags ([48586647355](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586647355)): `The artifact holds exactly the packages of: ...`, and the four packages were pushed. The check passes on a real artifact.
+-   **Residual risk:** the build can still tamper with the packages it builds, and create tags and GitHub releases with the `release` job's token; `publish` then pushes them as announced. Closing it would take isolating tagging from the build.
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B28).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B28 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B29).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B29 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -876,3 +892,5 @@ With publishing open to every branch (B26), the release job's OIDC token is the 
 | B28 (dry run) | [48570257998](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48570257998) (`--ref ci/split-publish-job`) | none | none | n/a | yes: `publish` skipped, `release` without the token |
 | B28 (beta, split jobs) | [48570631625](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48570631625) (`--ref fix/b28-beta`) | `Project1@v8.2.5-beta-fix-b28-beta.0` and the three dependents' `-beta-fix-b28-beta.0` | all four, by `publish` | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b28-beta.0 | yes: token only in `publish` |
 | B28 (forced publish failure, re-run) | [48574467798](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48574467798) (attempt 1 failed in `publish`; attempt 2: `--failed`) | `Project1@v8.2.5-beta-fix-b28-beta.1` and the three dependents' `-beta-fix-b28-beta.1` | all four, by attempt 2 | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b28-beta.1 | yes: only `publish` re-ran, with attempt 1's artifact |
+| B29 (unannounced package) | [48586157382](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586157382) (`--ref fix/b29-beta`, `extra-package=true`) | `Project1@v8.2.5-beta-fix-b29-beta.0` and the three dependents' `-beta-fix-b29-beta.0` | none: `publish` failed at the check, before the login | n/a | yes |
+| B29 (publish-only) | [48586647355](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586647355) (`--ref fix/b29-beta`) | none | all four `-beta-fix-b29-beta.0` | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b29-beta.0 | yes: check passed |

@@ -124,6 +124,12 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore DotnetMonorepoReleaseLab.sln
 
+      # In every mode, so a failing test stops the run before any tag exists.
+      - name: Build and test
+        run: |
+          dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
+          dotnet test --solution DotnetMonorepoReleaseLab.sln -c Release --no-build
+
       # nx release creates annotated tags (release.git.tagMessage), and git tag -a needs an identity.
       - name: Configure git identity
         run: |

@@ -1,0 +1,67 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # The pull request's merge commit, with the whole history and the tags: Nx computes versions from them.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and test
+        run: |
+          dotnet restore DotnetMonorepoReleaseLab.sln
+          dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
+          dotnet test --solution DotnetMonorepoReleaseLab.sln -c Release --no-build
+
+      - name: Check the version script
+        run: node tools/nx-release/versions.js self-check
+
+      # Runs on the merge commit, so Nx counts each branch commit's message. A squash merge keeps only the PR title:
+      # when its type or scope differs from the branch commits', main releases something else (README, chapter 7).
+      - name: Release dry run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          npx nx release --skip-publish --dry-run
+          node tools/nx-release/versions.js plan "$RUNNER_TEMP/planned.env" "$RUNNER_TEMP/planned.txt"
+          {
+            echo "### Release dry run"
+            echo
+            echo "PR title: \`${PR_TITLE}\`"
+            echo
+            if [ -s "$RUNNER_TEMP/planned.txt" ]; then
+              echo "Versions from the branch commits:"
+              while read -r project; do
+                var="LAB_VERSION_${project}"
+                echo "- ${project} $(grep "^${var}=" "$RUNNER_TEMP/planned.env" | cut -d= -f2)"
+              done < "$RUNNER_TEMP/planned.txt"
+            else
+              echo "Nothing to release from the branch commits."
+            fi
+            echo
+            echo "With a squash merge, only the PR title counts: check that its type and scope give these bumps."
+          } >> "$GITHUB_STEP_SUMMARY"

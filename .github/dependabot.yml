@@ -27,3 +27,10 @@ updates:
     commit-message:
       prefix: fix
       include: scope
+  # The SDK is pinned in global.json; an update counts for every package, so it releases nothing as chore.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore

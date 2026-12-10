@@ -14,7 +14,7 @@
   "private": true,
   "devDependencies": {
     "@nx/dotnet": "24.1.0",
-    "@nx/js": "24.1.0",
-    "nx": "24.1.0"
+    "nx": "24.1.0",
+    "semver": "7.8.6"
   }
 }

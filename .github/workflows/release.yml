@@ -121,6 +121,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check the version script
+        run: node tools/nx-release/versions.js self-check
+
       - name: Restore .NET dependencies
         run: dotnet restore DotnetMonorepoReleaseLab.sln
 
@@ -147,7 +150,7 @@ jobs:
       - name: Validate before tagging
         if: ${{ inputs.dry-run == false && inputs.publish-tags == '' }}
         run: |
-          node tools/nx-release/plan-versions.js "$RUNNER_TEMP/planned.env" "$RUNNER_TEMP/planned-projects.txt"
+          node tools/nx-release/versions.js plan "$RUNNER_TEMP/planned.env" "$RUNNER_TEMP/planned-projects.txt"
           if [ ! -s "$RUNNER_TEMP/planned-projects.txt" ]; then
             echo "Nothing to release: nothing to validate"
             exit 0
@@ -234,33 +237,12 @@ jobs:
 
       # Each package is versioned from its own highest tag reachable from the checked-out commit (read by
       # Directory.Build.props), whether or not it is released in this run: dependents must point to it.
-      # On main, only stable versions count, so merged betas are ignored. On another branch, stable versions and
-      # this branch's betas (-<preid>.) count. Versions are compared as semver, not with sort -V.
+      # The rules (which tags count, the validation baseline) are in tools/nx-release/versions.js, shared with
+      # "Validate before tagging".
       # No -p:Version: as a global property it would flow into referenced projects too.
-      # The package validation baseline (LAB_BASELINE_<Project>) is the highest stable version below that one, with the
-      # same major: a new major may break the API, anything else must not.
       - name: Read each package version from its latest tag
         if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
-        run: |
-          for p in $(git tag --merged HEAD -l '*@v*' | sed 's/@v.*//' | sort -u); do
-            read -r v baseline < <(git tag --merged HEAD -l "${p}@v*" | sed "s/^${p}@v//" | node -e '
-              const semver = require("semver");
-              const preid = process.env.PREID;
-              const all = require("fs").readFileSync(0, "utf8").split("\n").filter((v) => semver.valid(v));
-              const versions = all.filter((v) => !v.includes("-") || (preid !== "" && v.includes(`-${preid}.`)));
-              if (!versions.length) process.exit(0);
-              const v = semver.rsort(versions)[0];
-              const baseline = semver.rsort(all.filter((b) => !b.includes("-") && semver.lt(b, v) && semver.major(b) === semver.major(v)))[0] ?? "";
-              console.log(`${v} ${baseline}`);
-            ') || true
-            if [ -z "$v" ]; then
-              echo "::warning::No ${p} tag reachable from HEAD matches the pre-release id '${PREID}'"
-              continue
-            fi
-            echo "LAB_VERSION_${p}=${v}" >> "$GITHUB_ENV"
-            echo "LAB_BASELINE_${p}=${baseline}" >> "$GITHUB_ENV"
-            echo "${p}: ${v} (validated against ${baseline:-nothing})"
-          done
+        run: node tools/nx-release/versions.js tags "$GITHUB_ENV"
 
       # Restore again: package validation downloads each baseline package at restore time.
       - name: Build

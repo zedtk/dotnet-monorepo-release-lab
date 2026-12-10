@@ -723,6 +723,21 @@ Run it before B19.
     -   **Observed:** the policy, which has no environment, accepted the token of the job in `nuget-stable`, and the betas' token without one.
     -   **From the documentation** ([Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)), not tested: a policy has an optional "Environment", and the `environment` claim is "validated only if set in the policy". A policy requiring `nuget-stable` would refuse the betas, which would then need a second policy without environment, which also accepts stable runs: the gate would then be in the workflow only. A `nuget-beta` environment without reviewers, with its own policy, would make every login require an environment.
 
+### B26. Close the publishing gap (behavior 10)
+
+The policy only checks the workflow file name (B18), and the approval gate (B25) lives inside that file: anyone with write access can change `release.yml` on a branch, drop the gate, run it from that branch, and get a publish key without approval. Nothing is published from a branch in steps 1 to 6.
+
+1. [ ] **Show the gap.** On `lab/b26-gap`, reduce `release.yml`'s job to checkout and the same `NuGet/login@v1` step as on `main`: same file name, no `environment:`, `permissions: { id-token: write, contents: read }`. Check it with actionlint, push the branch (no PR), and run `gh workflow run release.yml --ref lab/b26-gap`. Expected: the login succeeds. Keep the branch for step 5.
+2. [ ] **Restrict the environment.** Set `nuget-stable`'s deployment branches to `main` only (custom branch policy, by API). Record the settings before and after.
+3. [ ] **Require the environment in the policy** (the user, on int.nugettest.org). Record what the gallery offers: the environment field, and whether several policies can cover the same packages.
+4. [ ] **Stable release still works.** A `fix(Project1):` PR, merged, then a real run on `main`. Expected: approval wait, login accepted, four packages published.
+5. [ ] **The gap is closed.** Run the step 1 workflow again. Expected: login refused. Then add `environment: nuget-stable` to it and run again. Expected: the job is rejected by the environment's branch rule before any step. Delete `lab/b26-gap`.
+6. [ ] **Betas are blocked.** A real run from a throwaway branch with a `fix(Project1):` commit. Expected: login refused. Record any tag created before the failure, and leave it (immutable releases). Delete the branch.
+7. [ ] **Decide how betas publish** (the user): (a) GitHub Packages with `GITHUB_TOKEN` and `packages: write`, no NuGet credential on branches; or (b) a second gallery policy requiring a `nuget-beta` environment without reviewers (**to verify:** the gallery accepts a second policy for the same packages; a credential that can push betas can push any version number). Implement it through a PR, then run one beta release.
+8. [ ] README update: chapter 10, "Production protections", and the tag-creation point.
+
+Before step 4, one PR (`ci: wait for validation baselines and cancel superseded PR checks`): "Validate before tagging" waits up to 10 minutes for each baseline on the feed, and `pr.yml` cancels superseded runs. **To verify:** a cancelled run leaves the merge blocked until the latest run passes.
+
 ## C. Document
 
 -   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B25).

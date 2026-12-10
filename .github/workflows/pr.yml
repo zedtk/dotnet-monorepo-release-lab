@@ -3,6 +3,8 @@ name: Pull request
 on:
   pull_request:
     branches: [main]
+    # edited: the PR title decides the bump, so a retitle must recompute it.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -39,29 +41,53 @@ jobs:
       - name: Check the version script
         run: node tools/nx-release/versions.js self-check
 
-      # Runs on the merge commit, so Nx counts each branch commit's message. A squash merge keeps only the PR title:
-      # when its type or scope differs from the branch commits', main releases something else (README, chapter 7).
+      # Rebuild the commit a squash merge gives main: the repository's squash message is the PR title, with GitHub's
+      # " (#<number>)" suffix and a blank body, on top of the current tip of the base branch.
+      - name: Simulate the squash merge
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git checkout -q --detach "origin/${BASE_REF}"
+          if ! git merge -q --squash "$HEAD_SHA"; then
+            {
+              echo "### Release dry run"
+              echo
+              echo "The PR does not merge cleanly into \`${BASE_REF}\`: rebase it to compute its release."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q --allow-empty -m "${PR_TITLE} (#${PR_NUMBER})"
+
       - name: Release dry run
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_REF: ${{ github.base_ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           npx nx release --skip-publish --dry-run
           node tools/nx-release/versions.js plan "$RUNNER_TEMP/planned.env" "$RUNNER_TEMP/planned.txt"
+          conventional='^[a-z]+(\([^)]+\))?!?: .+'
           {
             echo "### Release dry run"
             echo
             echo "PR title: \`${PR_TITLE}\`"
             echo
+            if ! [[ "$PR_TITLE" =~ $conventional ]]; then
+              echo "> [!WARNING]"
+              echo "> The title is not a Conventional Commit (\`<type>(<Project>): <subject>\`): a squash merge releases nothing."
+              echo
+            fi
             if [ -s "$RUNNER_TEMP/planned.txt" ]; then
-              echo "Versions from the branch commits:"
+              echo "A squash merge into \`${BASE_REF}\` releases:"
               while read -r project; do
                 var="LAB_VERSION_${project}"
                 echo "- ${project} $(grep "^${var}=" "$RUNNER_TEMP/planned.env" | cut -d= -f2)"
               done < "$RUNNER_TEMP/planned.txt"
             else
-              echo "Nothing to release from the branch commits."
+              echo "A squash merge into \`${BASE_REF}\` releases nothing."
             fi
-            echo
-            echo "With a squash merge, only the PR title counts: check that its type and scope give these bumps."
           } >> "$GITHUB_STEP_SUMMARY"

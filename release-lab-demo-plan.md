@@ -722,11 +722,43 @@ Run it before B19.
 -   Step 3:
     -   **Observed:** the policy, which has no environment, accepted the token of the job in `nuget-stable`, and the betas' token without one.
     -   **From the documentation** ([Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)), not tested: a policy has an optional "Environment", and the `environment` claim is "validated only if set in the policy". A policy requiring `nuget-stable` would refuse the betas, which would then need a second policy without environment, which also accepts stable runs: the gate would then be in the workflow only. A `nuget-beta` environment without reviewers, with its own policy, would make every login require an environment.
+-   **Superseded by the B26 decision:** the `nuget-stable` environment and the approval gate were removed on 2026-12-10.
+
+### B26. Close the publishing gap (behavior 10)
+
+The policy only checks the workflow file name (B18), and the approval gate (B25) lives inside that file: anyone with write access can change `release.yml` on a branch, drop the gate, run it from that branch, and get a publish key without approval.
+
+**Decision (2026-12-10, the user):** keep the gap. Betas publish from any branch, and write access is enough to publish. The `nuget-stable` environment is removed; a guard in the workflow blocks branch-related mistakes, and a daily feed audit detects anything published outside the process. If the repository gets more contributors with write access, the fix is an environment restricted to `main` and a protected `next` branch, required by the NuGet policy. Steps 2 to 8 of the original plan are **superseded by decision**; their evidence so far is kept.
+
+1. [x] **Show the gap.** On `lab/b26-gap`, reduce `release.yml`'s job to checkout and the same `NuGet/login@v1` step as on `main`: same file name, no `environment:`, `permissions: { id-token: write, contents: read }`. Check it with actionlint, push the branch (no PR), and run `gh workflow run release.yml --ref lab/b26-gap`. Expected: the login succeeds.
+2. [x] ~~**Restrict the environment.** Set `nuget-stable`'s deployment branches to `main` only.~~ Superseded by decision (done, then the environment was deleted).
+3. [x] ~~**Require the environment in the policy.**~~ Superseded by decision: stopped; the user cleared the environment field again.
+4. ~~Stable release with the approval gate~~, 5. ~~the gap is closed~~, 6. ~~betas are blocked~~, 7. ~~decide how betas publish~~: superseded by decision.
+
+After the decision:
+
+9. [x] **One PR** (#28): remove `environment:`; add "Check the pre-release id against the branch" right after the pre-release id computation (on `main` a non-empty id fails, elsewhere an empty one fails); wait up to 10 minutes for the validation baselines (`versions.js wait-baselines`); cancel superseded PR checks (`concurrency: pr-<number>`); add `feed-audit.yml` (`versions.js audit`). **To verify:** a cancelled run leaves the merge blocked until the latest run passes.
+10. [x] **Policy and environment.** The gallery policy keeps owner `zedtk`, repository `dotnet-monorepo-release-lab`, workflow file `release.yml`, no environment (one policy). Delete `nuget-stable` (`gh api -X DELETE repos/zedtk/dotnet-monorepo-release-lab/environments/nuget-stable`) once #28 is merged, and `lab/b26-gap`.
+11. [x] **Stable release without approval.** A `fix(Project1):` PR, merged, then a real run on `main`. Expected: no approval step, four packages published.
+12. [x] **Beta from any branch.** `fix/b26-beta` with a `fix(Project1):` commit, no PR, then a real run from it. Expected: `-beta-fix-b26-beta.0` versions published.
+13. [x] **Run the feed audit once**, without pushing anything to test it. Expected: every feed version has its tag.
+14. [x] README update: chapter 10 (who can publish, the guard, the audit, how to close the gap, the tag-creation tradeoff), chapter 9 (the baseline wait).
+
+**Results** (2026-12-10):
+
+-   Step 1 ([48546146300](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48546146300), `lab/b26-gap` at `ae95224`, no PR): **the gap is real.** The login step logged `Successfully exchanged OIDC token for NuGet API key.`, with no environment, no approval and no deployment. Nothing was pushed: the job had no other step.
+-   Step 2: `nuget-stable` before: required reviewer `GuyLescalier`, "Prevent self-review" off, `deployment_branch_policy: null` (any branch). After: the same reviewer, `deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }`, and one branch policy, `main` (type `branch`). Superseded by decision: the environment was deleted in step 10.
+-   Step 3: stopped by the user before any result was recorded. The user had added `nuget-stable` to the policy's environment field, and cleared it again for step 10. What the gallery offers for several policies on the same packages was not recorded.
+-   Step 9 (#28, squash-merged as `4046afe`): **verified**, the PR's own description edit cancelled the first check run ([48551690693](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48551690693)); the PR stayed `BLOCKED` (`check: CANCELLED`, then in progress) until the latest run ([48551726301](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48551726301)) passed, then `CLEAN`. Before the PR, `versions.js audit` run locally found 123 feed versions, all with their tags; in a throwaway local clone with `Project3@v1.1.3` and `Project1@v8.3.0-beta-feature-b24.0` deleted, it failed and listed exactly those two.
+-   Step 10: environment deleted after #28 (`total_count: 0`); `lab/b26-gap` deleted.
+-   Step 11 ([48552799624](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48552799624), PR #29 squash-merged as `04dbe1c`): no pending deployment and no deployment created; the guard passed (`Branch main: pre-release id 'none, stable release'`); the four baselines were on the feed at once; the login was accepted; Project1 8.2.4, Project2 1.4.4, Project3 1.1.4 and Project4 1.1.4 published, their releases `immutable: true`.
+-   Step 12 ([48553756872](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48553756872), `fix/b26-beta` at `a45902d`, no PR): pre-release id `beta-fix-b26-beta`, the guard passed. **Observed:** the baseline wait worked, `Waiting for ZeDTK.ReleaseLab.Project2 1.4.4 on the feed` at 0, 30 and 60 s, then found. Project1 8.2.5-beta-fix-b26-beta.0 and the three dependents' `-beta-fix-b26-beta.0` (1.4.5, 1.1.5, 1.1.5) published.
+-   Step 13 ([48554345041](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48554345041), `workflow_dispatch`): success, `0 without a matching tag` for each package (34, 36, 29 and 28 versions: the stable versions of step 11 were listed, the betas of step 12 not yet).
 
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B25).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B25 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B26).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B26 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -798,3 +830,8 @@ Run it before B19.
 | B24 (betas) | [47178690175](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47178690175) (`--ref feature/b24`) | `Project1@v8.3.0-beta-feature-b24.0` and the three dependents' `-beta-feature-b24.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.3.0-beta-feature-b24.0 | yes |
 | B25 (stable) | [47182510665](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47182510665) (approved; [47181070583](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47181070583) cancelled) | `Project1@v8.2.2`, `Project2@v1.4.2`, `Project3@v1.1.2`, `Project4@v1.1.2` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.2 | yes: waited before any tag |
 | B25 (beta) | [47180754780](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47180754780) (`--ref lab/b25-beta`) | `Project1@v8.2.2-beta-lab-b25-beta.0` and the three dependents' `-beta-lab-b25-beta.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.2-beta-lab-b25-beta.0 | yes: no wait |
+| B26 (gap) | [48546146300](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48546146300) (`--ref lab/b26-gap`, login-only `release.yml`) | none | none | n/a | yes: key obtained from a branch, no approval |
+| B26 (environment restricted) | none (API: `nuget-stable` limited to `main`) | none | none | n/a | superseded by decision; environment deleted |
+| B26 (stable, no environment) | [48552799624](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48552799624) | `Project1@v8.2.4`, `Project2@v1.4.4`, `Project3@v1.1.4`, `Project4@v1.1.4` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.4 | yes: no approval step |
+| B26 (beta, any branch) | [48553756872](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48553756872) (`--ref fix/b26-beta`) | `Project1@v8.2.5-beta-fix-b26-beta.0` and the three dependents' `-beta-fix-b26-beta.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b26-beta.0 | yes; waited 90 s for the Project2 1.4.4 baseline |
+| B26 (feed audit) | [48554345041](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48554345041) | none | none | n/a | yes: every feed version has its tag |

@@ -25,3 +25,4 @@
 // lab/b19-fix: fix(Project1): B19 change
 // B26: stable fix, no environment
 // B28: beta through the split publish job
+// B28: forced publish failure, then re-run failed jobs

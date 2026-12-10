@@ -9,10 +9,6 @@
 
         <!-- Code Analyzers -->
         <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
-        <PackageVersion Include="Roslynator.CodeAnalysis.Analyzers" Version="5.0.1" />
         <PackageVersion Include="Roslynator.Formatting.Analyzers" Version="5.0.1" />
-
-        <!-- SourceLink -->
-        <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
     </ItemGroup>
 </Project>

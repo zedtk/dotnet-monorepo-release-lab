@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A newer push or edit supersedes the running check; the cancelled run stays as a non-passing check.
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest

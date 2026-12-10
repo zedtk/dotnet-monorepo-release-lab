@@ -35,9 +35,6 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # Stable releases (real runs from main, publish-only included) wait for an approval before the job starts, so before
-    # any tag exists. Dry runs and betas run without an environment.
-    environment: ${{ github.ref_name == 'main' && !inputs.dry-run && 'nuget-stable' || '' }}
     permissions:
       contents: write
       id-token: write # GitHub OIDC token for NuGet Trusted Publishing
@@ -66,6 +63,20 @@ jobs:
           fi
           echo "PREID=${preid}" >> "$GITHUB_ENV"
           echo "Branch ${REF_NAME}: pre-release id '${preid:-none, stable release}'"
+
+      # Replaces the nuget-stable environment against mistakes (stable versions only from main), not against an edit of this file.
+      - name: Check the pre-release id against the branch
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_NAME" = "main" ] && [ -n "$PREID" ]; then
+            echo "::error::main must release stable versions, but the pre-release id is '${PREID}'"
+            exit 1
+          fi
+          if [ "$REF_NAME" != "main" ] && [ -z "$PREID" ]; then
+            echo "::error::${REF_NAME} must release betas, but the pre-release id is empty"
+            exit 1
+          fi
 
       # Publish-only mode: finish a release whose tags exist but whose packages were not pushed.
       # Build at the tagged commit, so the packages match what the tags point to.
@@ -155,6 +166,7 @@ jobs:
             exit 0
           fi
           while IFS='=' read -r name value; do export "${name}=${value}"; done < "$RUNNER_TEMP/planned.env"
+          node tools/nx-release/versions.js wait-baselines "$RUNNER_TEMP/planned.env" "$RUNNER_TEMP/planned-projects.txt"
           dotnet build DotnetMonorepoReleaseLab.sln -c Release
           while read -r project; do
             csproj=$(git ls-files "packages/**/${project}.csproj")

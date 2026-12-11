@@ -23,6 +23,11 @@ on:
         required: false
         type: boolean
         default: false
+      drop-snupkg:
+        description: "Lab only: delete one .snupkg after the validation pack, to test the check before tagging"
+        required: false
+        type: boolean
+        default: false
       wait-before-release:
         description: "Lab only: seconds to wait just before nx release, to let main move during a release"
         required: false
@@ -169,8 +174,11 @@ jobs:
       # Validate before tagging: once tags and GitHub releases exist (and immutable releases or a tag ruleset forbid
       # deleting them), a failed check after nx release cannot be undone. Pack each project nx release will tag, at its
       # planned version, with package validation against its previous stable version, and fail before any tag exists.
+      # Dry runs validate too, so they show what a real run would refuse.
       - name: Validate before tagging
-        if: ${{ inputs.dry-run == false && inputs.publish-tags == '' }}
+        if: ${{ inputs.publish-tags == '' }}
+        env:
+          DROP_SNUPKG: ${{ inputs.drop-snupkg }}
         run: |
           node tools/nx-release/versions.js plan "$RUNNER_TEMP/planned.env" "$RUNNER_TEMP/planned-projects.txt"
           if [ ! -s "$RUNNER_TEMP/planned-projects.txt" ]; then
@@ -186,6 +194,22 @@ jobs:
             echo "Validating ${project} ${!var}"
             dotnet pack "$csproj" --no-build -c Release -o "$RUNNER_TEMP/validation"
           done < "$RUNNER_TEMP/planned-projects.txt"
+          # Lab only: a package without its symbols package.
+          if [ "$DROP_SNUPKG" = "true" ]; then rm -v "$(find "$RUNNER_TEMP/validation" -name '*.snupkg' | sort | head -n 1)"; fi
+          # The publish job requires a .nupkg and a .snupkg per tag; it runs after tagging, so check them here too, with
+          # its "missing:" message. (publish has no checkout, so the two checks cannot share a script.)
+          missing=()
+          while read -r project; do
+            var="LAB_VERSION_${project}"
+            for ext in nupkg snupkg; do
+              file="ZeDTK.ReleaseLab.${project}.${!var}.${ext}"
+              if [ ! -f "$RUNNER_TEMP/validation/${file}" ]; then missing+=("$file"); fi
+            done
+          done < "$RUNNER_TEMP/planned-projects.txt"
+          if [ "${#missing[@]}" -gt 0 ]; then
+            for file in "${missing[@]}"; do echo "::error::missing: ${file}"; done
+            exit 1
+          fi
 
       # Lab only: leave time to push to main while the runner still has the old commit.
       - name: Wait before nx release

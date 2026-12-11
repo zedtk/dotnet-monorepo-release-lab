@@ -817,8 +817,8 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B29).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B29 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B30).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B30 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -900,3 +900,7 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 | B28 (forced publish failure, re-run) | [48574467798](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48574467798) (attempt 1 failed in `publish`; attempt 2: `--failed`) | `Project1@v8.2.5-beta-fix-b28-beta.1` and the three dependents' `-beta-fix-b28-beta.1` | all four, by attempt 2 | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b28-beta.1 | yes: only `publish` re-ran, with attempt 1's artifact |
 | B29 (unannounced package) | [48586157382](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586157382) (`--ref fix/b29-beta`, `extra-package=true`) | `Project1@v8.2.5-beta-fix-b29-beta.0` and the three dependents' `-beta-fix-b29-beta.0` | none: `publish` failed at the check, before the login | n/a | yes |
 | B29 (publish-only) | [48586647355](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586647355) (`--ref fix/b29-beta`) | none | all four `-beta-fix-b29-beta.0` | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b29-beta.0 | yes: check passed |
+| B30 (dry run, policy on) | [48752411836](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752411836) | none | none | n/a | yes: pinned allowed actions run |
+| B30 (unpinned action) | [48752654082](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752654082) (`push` to `tmp/b30-policy`) | none | none | n/a | yes: startup failure |
+| B30 (action not allowed) | [48752651759](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752651759) (`push` to `tmp/b30-policy`) | none | none | n/a | yes: startup failure |
+| B30 (Dependabot) | [48754889945](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48754889945) | none | none | n/a | yes: still runs |

@@ -64,8 +64,84 @@ These are the rules a repository must follow to reproduce this workflow. Each on
 -   **Never delete a GitHub release.** Immutable releases are on: a deleted release can never be recreated on its tag ([chapter 10](#10-production-protections)).
 -   **Stable versions are released only from `main`.** Any other branch releases betas ([Releases from other branches](#releases-from-other-branches)).
 -   **Pin every action to a full commit SHA**, with its exact version as a comment (`@<sha> # v7.0.1`), and let Dependabot update both. With publishing open to every branch, a compromised action is the likeliest way to a publish key ([chapter 10](#10-production-protections)). The repository enforces it: an unpinned action fails the run at startup.
--   **Add any new third-party action to the repository's allowed list** (Settings → Actions → General, "Allow or block specified actions and reusable workflows", `owner/repo@*`) in the same change that starts using it: only GitHub-owned actions, actions owned by `zedtk`, and `NuGet/login@*` may run ([chapter 10](#10-production-protections)).
+-   **Before a pull request starts using a new third-party action, an admin adds its pattern to the repository's allowed list** (`owner/repo@*`, with the `selected-actions` call in [Repository settings](#repository-settings)). The list is a repository setting, not part of the change. Without it, every workflow that uses the action fails at startup, with no job: if that is `pr.yml`, its `check` job never reports, so the required check stays pending and the PR stays blocked. Only the run page shows the reason (`The action <action>@<ref> is not allowed in <repo> because ...`); `gh run view` and the API only say the run "likely failed because of a workflow file issue" ([chapter 10](#10-production-protections)).
 -   **Only a minimal job gets the publish key.** The job that checks out, restores, builds, packs and tags has no `id-token`; a separate `publish` job with `id-token: write` only downloads the packages, checks them against the released tags, logs in and pushes, and runs no repository code ([chapter 10](#10-production-protections)).
+
+## Repository settings
+
+Everything below lives outside git: set it on a new repository, and check it on this one. `<owner>/<repo>` is the repository; `PUT` calls need an admin token. Values are this lab's.
+
+| Setting | How to set it | Value | Proven by |
+| --- | --- | --- | --- |
+| Ruleset on `main` | `gh api -X POST repos/<owner>/<repo>/rulesets --input main.json` (below) | target `~DEFAULT_BRANCH`; rules `deletion`, `non_fast_forward`, `pull_request` (0 approvals, `allowed_merge_methods: ["squash"]` for a new repository; the lab also allows `merge` for B11), `required_status_checks` (`check`, `integration_id: 15368` = GitHub Actions, `strict_required_status_checks_policy: true`) | B19, B26 (PR check) |
+| Ruleset on release tags | `gh api -X POST repos/<owner>/<repo>/rulesets --input tags.json` (below) | target `tag`, include `refs/tags/*@v*`; rules `update`, `deletion`; **not** `creation` (`GITHUB_TOKEN` could no longer push the tags) | B19 |
+| Squash commit message | `gh api -X PATCH repos/<owner>/<repo> -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK` | "Pull request title", blank body; squash only for a new repository (the lab also allows merge commits and, outside `main`'s ruleset, rebase) | B12, B11 |
+| Immutable releases | `gh api -X PUT repos/<owner>/<repo>/immutable-releases`; check with `gh api repos/<owner>/<repo>/immutable-releases` | `{"enabled":true}` | B19 |
+| Actions: pinning and allowed actions | `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true`, then `echo '{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["NuGet/login@*"]}' \| gh api -X PUT repos/<owner>/<repo>/actions/permissions/selected-actions --input -` | pinning required; GitHub-owned actions, the owner's own actions and `NuGet/login@*` allowed. Repository level only: an organization policy would stop the workflows of repositories not yet pinned | B30 |
+| Default workflow permissions | `gh api -X PUT repos/<owner>/<repo>/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false` | recommended `read`, no PR approval. The lab still has `write` and approval allowed; every workflow sets its own `permissions:`, so the default does not apply to them | not tested |
+| Environments | none (`gh api repos/<owner>/<repo>/environments` → `total_count: 0`) | no environment, no approval gate: the lab's decision | B25, B26 |
+| Secrets | none (`gh api repos/<owner>/<repo>/actions/secrets` → `total_count: 0`) | publishing uses OIDC; the workflows read only `GITHUB_TOKEN` | B18 |
+| NuGet trusted publishing policy | gallery UI only: int.nugettest.org (then nuget.org) → account → Trusted Publishing → Create | one policy: owner `<owner>`, repository `<repo>`, workflow file `release.yml`, environment **empty**, package glob `<Prefix>*` with "Push new packages and package versions"; the `NuGet/login` `user` input is the profile name of the policy's creator | A7, B9, B18, B26 |
+| Dependabot | version updates come from `.github/dependabot.yml` in git, once it is on the default branch; alerts: `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts` (lab: on); security updates `gh api repos/<owner>/<repo>/automated-security-fixes` (lab: off) | entries: `nuget` `/` (`prefix: fix`, ignore test-only packages), `nuget` per test folder (`prefix: chore`), `github-actions` (`prefix: fix`), `dotnet-sdk` (`prefix: chore`) | B15, B27, chapter 8 |
+
+`main.json` and `tags.json`:
+
+```json
+{ "name": "main", "target": "branch", "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" }, { "type": "non_fast_forward" },
+    { "type": "pull_request", "parameters": { "required_approving_review_count": 0, "dismiss_stale_reviews_on_push": false,
+      "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": false,
+      "allowed_merge_methods": ["squash"] } },
+    { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": true,
+      "do_not_enforce_on_create": false, "required_status_checks": [{ "context": "check", "integration_id": 15368 }] } } ] }
+```
+
+```json
+{ "name": "release tags", "target": "tag", "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/tags/*@v*"], "exclude": [] } },
+  "rules": [{ "type": "update" }, { "type": "deletion" }] }
+```
+
+## Applying to another repository
+
+In order. The [common setup](#common-setup) explains each file; this is the sequence.
+
+1. **Prerequisites.** A GitHub repository, an account on int.nugettest.org (and later nuget.org) whose organization has a confirmed email address, Node.js 26, and the .NET SDK pinned in `global.json` (install it with `dotnet-install --jsonfile global.json`, see the end of [Common setup](#common-setup)).
+2. **Copy the files**: `package.json` (then `npm install` to regenerate `package-lock.json`), `nx.json`, `tools/nx-release/`, `.github/workflows/release.yml`, `pr.yml`, `feed-audit.yml`, `.github/dependabot.yml`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, and, per test project, a `Directory.Packages.props` for test-only versions ([chapter 8](#8-reverts-and-dependency-updates)).
+3. **Replace the lab's values:**
+    -   **Package ID prefix** `ZeDTK.ReleaseLab.`: each `.csproj`'s `<PackageId>` (`<Prefix><Project>`); `release.yml` ("Validate before tagging", and the expected names and ID test of "Check the packages against the released tags"); `nuget.config` (`packageSourceMapping`); the policy glob.
+    -   **Feed**: `NUGET_SOURCE` in `release.yml` and `feed-audit.yml`; the source in `nuget.config`; `token-service-url` and `audience` of `NuGet/login` (drop both for nuget.org, whose defaults they are).
+    -   **Policy user**: `user:` of `NuGet/login` in `release.yml`.
+    -   **Project globs**: `release.projects` in `nx.json` (`packages/**`, `!**/*.Tests`); `git ls-files "packages/**/<Project>.csproj"` in `release.yml` (two places) and `tools/nx-release/versions.js` (`packageId`).
+    -   **Solution file**: `DotnetMonorepoReleaseLab.sln` in `release.yml` and `pr.yml`.
+    -   **Default branch** `main`: `release.yml` (pre-release id, its guard, the summaries), `pr.yml` (`branches`), `nx.json` (`defaultBase`), `versions.js` (`origin/main` in `audit`).
+    -   **Owner and URLs**: `PackageProjectUrl`, `RepositoryUrl`, `PackageReleaseNotes`, `Authors`, `Copyright` in `Directory.Build.props`; `name` and `author` in `package.json`.
+    -   **Remove** the lab-only inputs `fail-before-push`, `extra-package`, `drop-snupkg`, `wait-before-release`, and their steps.
+4. **Prepare the projects**: each package's Nx name equals its `.csproj` name, it is in the solution, it has no `<Version>`, and it produces a `.snupkg` ([Adding a package](#adding-a-package), [chapter 2](#2-no-version-stored-in-files)).
+5. **Push to the default branch** (before any ruleset), then apply the [Repository settings](#repository-settings).
+6. **Create the NuGet trusted publishing policy** on the test gallery.
+7. **Check locally**: `npm ci`, `git fetch --tags origin`, then `npx nx release --skip-publish --dry-run`: it fails on every project until each has a tag.
+8. **Baseline tags**: for each package, `git tag -a <Project>@v<version> -m "Baseline <version>" && git push origin <Project>@v<version>`, with the version already on the feed, or `1.0.0` for a new package ([Adding a package](#adding-a-package)).
+9. **Publish the baselines** not yet on the feed: `gh workflow run release.yml -f dry-run=false -f publish-tags="<the tags>"` (all on one commit; `--skip-duplicate` skips those already there).
+10. **Open a first PR** with a `fix(<Project>): ...` title: `pr.yml` runs as the required `check` and shows the versions the squash merge releases.
+11. **Merge it, then release**: `gh workflow run release.yml` (dry run by default), read the versions, then `gh workflow run release.yml -f dry-run=false`.
+12. **Check the result**: the tags and GitHub releases (`immutable: true`), the packages on the feed with their symbols, and a `gh workflow run feed-audit.yml` with every version matched.
+13. **Go live** by repeating steps 6 and 9 to 12 against nuget.org: a new policy there, `NUGET_SOURCE` and `nuget.config` pointed at nuget.org, `token-service-url` and `audience` dropped ([chapter 5](#5-safe-experiments)). Check that push notification emails reach the account owner.
+
+## Residual risks
+
+What the protections of [chapter 10](#10-production-protections) leave open, and what would close each one.
+
+| Risk | Why it remains | What would close it |
+| --- | --- | --- |
+| Anyone with write access can get a publish key | The policy checks only the workflow file name; an edited `release.yml` on any branch logs in (B26) | An environment whose deployment branches are `main` and a protected `next` branch for betas, required by the NuGet policy |
+| A deliberate publish can look legitimate to the feed audit | Tag creation is open, so the publisher can also push `<Project>@v<version>` on a `main` commit (B4, B26) | A GitHub App token as the only tag creator, with tag creation restricted in the ruleset (B19); meanwhile, NuGet push notification emails |
+| The build can tamper with the packages it builds, and create tags and releases | `release` runs all build code with `contents: write`; `publish` pushes what `release` announced, as announced (B28, B29) | Isolate tagging from the build: build and pack with `contents: read`, and tag in a job that runs no build code |
+| A login failure leaves tags without packages | The login runs after tagging, in `publish` (B28) | Nothing needed: "Re-run failed jobs" finishes it with the same packages; a login-only job before tagging would catch it earlier |
+| A compromised action at a newer commit | Pinning freezes the code; Dependabot's bump brings new code into a PR (B27, B30); the managed Dependabot job itself runs `github/dependabot-action@main` | Review each action bump's diff before merging; keep the allowed list short |
+| A pushed version cannot be withdrawn | NuGet keeps every pushed version; the audit only detects (B26) | Unlist the version, release the next one |
 
 ## How each behavior is handled, and how to reproduce it
 
@@ -319,7 +395,7 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 
 -   **Reverts.** `git revert` writes `Revert "<original subject>"` with the body `This reverts commit <sha>.` Nx turns a commit with that body into the type `revert`, which gives no bump. It does **not** remove the reverted commit: if both are unreleased, the original commit still bumps (a `fix` and its revert gave a patch).
 -   **Shared dependency versions.** `Directory.Packages.props` is an input of every project's `build:release` target, so a `fix:` that changes a version there releases every package, even if only one package uses the dependency. The commit scope then caps the others at a patch.
--   **Dependabot.** Its `commit-message.prefix` sets the type. With `prefix: fix`, the PRs are titled `fix: Bump <package> from <old> to <new>`. For NuGet, `include: scope` added **no** scope, so the commit counts fully for every affected project: a patch for all of them. With Dependabot's default `chore(deps):`, an update releases nothing.
+-   **Dependabot.** Its `commit-message.prefix` sets the type. With `prefix: fix`, the PRs are titled `fix: Bump <package> from <old> to <new>`. For NuGet, `include: scope` added **no** scope, so the commit counts fully for every affected project: a patch for all of them. For GitHub Actions, it gave `fix(deps):` (B27), which releases nothing, since `.github/workflows` belongs to no project, and gets the pull request check's scope warning. With Dependabot's default `chore(deps):`, an update releases nothing.
 
 **In another repository.**
 
@@ -344,7 +420,7 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 
 -   Keep the "Check that a re-run released something" step: without it, a re-run of a failed publish goes green with nothing published.
 -   After a rejected push, start a new run, not a re-run.
--   Keep the wait for the baselines before "Validate before tagging", or leave a few minutes between two releases.
+-   Keep the wait for the baselines before "Validate before tagging".
 
 **Proven here** (B16, B17, and B20, B23): after a run stopped on purpose after `nx release`, "Re-run failed jobs" first went green with `0 package(s) to push`; with the check, it failed with `Attempt 2 released nothing: this commit already carries Project1@v7.1.7 Project2@v1.3.3 Project3@v1.0.15 Project4@v1.0.14`, and the publish-only retry pushed all four. A `docs:` commit pushed during a 120 s wait got the push rejected, with no tag or release; a new run then released. Three runs started minutes after a release failed on NU1102: once after tagging (before the validation step existed), twice before tagging. With the wait (B26), a beta run started right after a stable release logged `Waiting for ZeDTK.ReleaseLab.Project2 1.4.4 on the feed` three times, 30 s apart, then validated and released.
 
@@ -373,20 +449,21 @@ Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 -   **Turn immutable releases on** for production, and **never delete a release** afterwards: `gh release delete` still deletes an immutable release (only its tag is protected), and the release can then never be recreated (`tag_name was used by an immutable release`).
 -   **Never skip a required check's job with `if:`.** A skipped job reports `skipped`, which a required check accepts, and it is the latest run for that commit: a job skipped on a description edit turned a PR whose check had failed from blocked to mergeable. Run the whole check on every event that triggers it, or leave the event out of the triggers.
 -   **Pin actions to commit SHAs** in every workflow, not only the release one: `pr.yml` runs on every PR with the repository's token. Resolve the exact tag's commit (`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, dereferencing an annotated tag through `git/tags/<sha>`).
--   **Enforce pinning and the allowed actions at repository level** once every workflow is pinned: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true`, then `PUT .../actions/permissions/selected-actions` with `{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["NuGet/login@*"]}`. Not organization-wide: the organization policy applies to every repository, and would stop the workflows of repositories not yet pinned. Add any new third-party action to the list in the change that starts using it. The startup error does not say which rule broke: check both.
+-   **Enforce pinning and the allowed actions at repository level** once every workflow is pinned: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true`, then `PUT .../actions/permissions/selected-actions` with `{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["NuGet/login@*"]}`. Not organization-wide: the organization policy applies to every repository, and would stop the workflows of repositories not yet pinned. An admin adds a new third-party action to the list before a change starts using it ([Conventions](#conventions)). The startup error does not say which rule broke: check both.
 -   **Give `id-token: write` to a job that runs no build-time code.** In one job, any code that runs there can request the OIDC token: npm install scripts, MSBuild targets and tasks shipped in any NuGet package, analyzers' build logic, test code. Split the release: `release` (checkout, npm, restore, build, test, `nx release`, pack, upload the `.nupkg` and `.snupkg` as an artifact; `contents: write`, no `id-token`) and `publish` (`needs: release`, `id-token: write` only; download the artifact, `NuGet/login`, `dotnet nuget push` with the runner's `dotnet`; no checkout, no npm, no restore or build). Each job logs whether `ACTIONS_ID_TOKEN_REQUEST_URL` is set, without its value. The tradeoff: the login now runs after tagging, so a login failure is finished by "Re-run failed jobs".
 -   **Validate before tagging** ([chapter 11](#11-package-quality)): with these protections, a failure after tagging cannot be undone.
 
 **Proven here** (B18, B19, B25, B26, B28, B29, B30):
 
 -   `policy-check.yml` in this repository and in a fork were both refused by the policy.
+-   A direct push to `main` was refused (`Changes must be made through a pull request`). With tag creation restricted, a release run pushed no tag and created no release; without that rule, it released Project1 8.2.3 and its dependents, all `immutable: true`.
+-   Deleting the tag `Project4@v1.1.3` was refused; `gh release delete --cleanup-tag` deleted its release anyway, and recreating it was refused. The publish-only retry of the four tags still succeeded, skipping the duplicates.
+-   B25 (superseded by B26): a dry run on `main` and a beta run did not wait. A stable run waited before the job started, with no tag; once approved, it released Project1 8.2.2 and its dependents, the login accepted (B25; the `nuget-stable` environment was removed by the B26 decision).
+-   B26: `release.yml` reduced to the login on a branch, with no environment, got a publish key (`Successfully exchanged OIDC token for NuGet API key.`). After the decision, a stable run on `main` published four packages with no approval step, a run from `fix/b26-beta` published four `-beta-fix-b26-beta.0` packages, and the feed audit found every feed version with its tag; in a local clone with two tags deleted, it listed exactly those two versions.
 -   B28: in a dry run and two real beta runs, the `release` job logged `ACTIONS_ID_TOKEN_REQUEST_URL is not set` and the `publish` job `is set`. `publish` downloaded the artifact, logged in, and pushed the four packages with the runner's `dotnet` (11.0.100), without `setup-dotnet`. With `fail-before-push`, `publish` failed after the tags existed; `gh run rerun --failed` re-ran only `publish`, which downloaded the first attempt's artifact and pushed the four packages.
 -   B29: with the lab-only `extra-package` input, `release` added a renamed copy, `ZeDTK.ReleaseLab.Project1.99.0.0.nupkg`, to the artifact. `publish` failed at the check (`not announced`, and `content does not match the name: ... contains ZeDTK.ReleaseLab.Project1 8.2.5-beta-fix-b29-beta.0`), skipped the login and the push, and the feed got nothing. A publish-only run of the same four tags then passed the check and pushed them.
 -   B30: with pinning required and the allowed list set, the PR check and a Release dry run passed; `actions/checkout@v7` (GitHub-owned, unpinned) and `dorny/paths-filter@<sha>` (pinned, not on the list) each failed at startup with the message above; a Dependabot check still ran.
--   B26: `release.yml` reduced to the login on a branch, with no environment, got a publish key (`Successfully exchanged OIDC token for NuGet API key.`). After the decision, a stable run on `main` published four packages with no approval step, a run from `fix/b26-beta` published four `-beta-fix-b26-beta.0` packages, and the feed audit found every feed version with its tag; in a local clone with two tags deleted, it listed exactly those two versions.
--   A dry run on `main` and a beta run did not wait. A stable run waited before the job started, with no tag; once approved, it released Project1 8.2.2 and its dependents, the login accepted (B25; the `nuget-stable` environment was removed by the B26 decision).
--   A direct push to `main` was refused (`Changes must be made through a pull request`). With tag creation restricted, a release run pushed no tag and created no release; without that rule, it released Project1 8.2.3 and its dependents, all `immutable: true`.
--   Deleting the tag `Project4@v1.1.3` was refused; `gh release delete --cleanup-tag` deleted its release anyway, and recreating it was refused. The publish-only retry of the four tags still succeeded, skipping the duplicates.
+
 ### 11. Package quality
 
 **How it works.**

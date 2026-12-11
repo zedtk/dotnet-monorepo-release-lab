@@ -849,6 +849,7 @@ The `publish` job requires a `.nupkg` and a `.snupkg` per tag (B29), but runs af
     -   A7: OIDC audience and `user`
     -   A8: bumps below 1.0.0
     -   B3: root files
+-   [x] Make the README enough to reproduce the setup without this plan (2026-12-11): "Repository settings" (every setting outside git, with its command or UI path, the value and the experiment), "Applying to another repository" (ordered steps and the values to replace), "Residual risks" (B26 to B30, and what would close each), and a pass over the whole README for stale wording.
 
 ## Evidence log
 

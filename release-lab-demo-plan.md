@@ -809,6 +809,12 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 -   Then, publish-only for the four tags ([48586647355](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586647355)): `The artifact holds exactly the packages of: ...`, and the four packages were pushed. The check passes on a real artifact.
 -   **Residual risk:** the build can still tamper with the packages it builds, and create tags and GitHub releases with the `release` job's token; `publish` then pushes them as announced. Closing it would take isolating tagging from the build.
 
+### B30. Enforce pinning and the allowed actions (behavior 10), repository level
+
+1. [x] Repository Actions permissions (the user approved the calls): `PUT repos/.../actions/permissions` with `enabled=true`, `allowed_actions=selected`, `sha_pinning_required=true`; then `PUT repos/.../actions/permissions/selected-actions` with `{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["NuGet/login@*"]}`. Before: `{"enabled":true,"allowed_actions":"all","sha_pinning_required":false}`.
+2. [ ] Verify: a) the PR check on a `docs:` PR passes; b) a Release dry run passes; c) a throwaway branch with an unpinned action fails, and one with a pinned action not on the list fails (record the errors, delete the branch); d) a Dependabot check started from the UI still runs.
+3. [ ] README: chapter 10 and Conventions.
+
 ## C. Document
 
 -   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B29).

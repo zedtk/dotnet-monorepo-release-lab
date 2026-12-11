@@ -45,6 +45,8 @@ These rules apply to every new package under `packages/`:
 
     A package that is not released in a run keeps the version of its latest tag, and its dependents declare that version. If the baseline was never pushed, a dependent released later points to a package that is not on the feed, and consumers cannot restore it. Package validation ([chapter 11](#11-package-quality)) also downloads it as the baseline of the first release. A new package ID needs no change to the trusted publishing policy, as long as it matches its glob (`ZeDTK.ReleaseLab.*`).
 
+-   **It must produce a `.snupkg`** next to its `.nupkg`, and use the package ID `ZeDTK.ReleaseLab.<Project>`. `Directory.Build.props` sets `IncludeSymbols` and `SymbolPackageFormat=snupkg` for every project; a project that turns them off fails the `publish` job's check with `missing: ZeDTK.ReleaseLab.<Project>.<version>.snupkg`, after its tags exist ([chapter 10](#10-production-protections)).
+
 ## Conventions
 
 These are the rules a repository must follow to reproduce this workflow. Each one links to the chapter that explains and proves it.

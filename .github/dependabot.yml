@@ -1,12 +1,13 @@
 version: 2
 updates:
-  # Runtime and build dependencies of the packages: an update is a fix, released with every package (see the README, chapter 8).
+  # Runtime and build dependencies of the packages: a bump releases nothing and ships with the next release. For an urgent
+  # bump, edit the PR title to fix(<Project>): before merging (see the README, chapter 8).
   - package-ecosystem: nuget
     directory: /
     schedule:
       interval: weekly
     commit-message:
-      prefix: fix
+      prefix: chore
       include: scope
     ignore:
       - dependency-name: "TUnit*"

@@ -826,10 +826,22 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
     -   **Observed:** one combined message for both rules; actions owned by `zedtk` are allowed implicitly.
 -   d) Dependabot check started from the UI ([48754889945](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48754889945), `github_actions in /.`): success. **Observed:** its job uses `github/dependabot-action@main`, not pinned, and the policy did not block it.
 
+### B31. Catch a missing symbols package before tagging (behavior 11)
+
+The `publish` job requires a `.nupkg` and a `.snupkg` per tag (B29), but runs after tagging: a project without symbols would leave tags without packages.
+
+1. [x] In "Validate before tagging", after the pack, require `ZeDTK.ReleaseLab.<Project>.<version>.nupkg` and `.snupkg` per planned version, with the `publish` check's `missing:` message; `publish` keeps its check. The `publish` job has no checkout, so the two cannot share a script: only the missing-file part is repeated. Validation now also runs in dry runs (`if: inputs.publish-tags == ''`), so that a dry run can show it.
+2. [x] Prove it with dry runs from a branch with a `fix(Project1):` commit, the lab-only `drop-snupkg` input removing one `.snupkg`. Expected: `release` fails before `nx release`, no tag.
+
+**Results** (2026-12-11, from `fix/b31-snupkg` on top of `ci/validate-symbols`, deleted afterwards):
+
+-   [48791115966](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48791115966) (`drop-snupkg=true`): `removed '.../ZeDTK.ReleaseLab.Project1.8.2.5-beta-fix-b31-snupkg.0.snupkg'`, then `missing: ZeDTK.ReleaseLab.Project1.8.2.5-beta-fix-b31-snupkg.0.snupkg`; "Create release and tags" skipped, `publish` skipped, no tag on the branch.
+-   [48791309183](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48791309183) (`drop-snupkg=false`): validation passed for the four planned versions, then the `nx release` dry run.
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B30).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B30 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B31).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B31 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -915,3 +927,5 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 | B30 (unpinned action) | [48752654082](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752654082) (`push` to `tmp/b30-policy`) | none | none | n/a | yes: startup failure |
 | B30 (action not allowed) | [48752651759](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752651759) (`push` to `tmp/b30-policy`) | none | none | n/a | yes: startup failure |
 | B30 (Dependabot) | [48754889945](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48754889945) | none | none | n/a | yes: still runs |
+| B31 (symbols missing, dry run) | [48791115966](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48791115966) (`--ref fix/b31-snupkg`, `drop-snupkg=true`) | none | none | n/a | yes: failed before `nx release` |
+| B31 (dry run) | [48791309183](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48791309183) (`--ref fix/b31-snupkg`) | none | none | n/a | yes: validation passed |

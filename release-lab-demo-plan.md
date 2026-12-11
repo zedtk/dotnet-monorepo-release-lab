@@ -809,10 +809,27 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 -   Then, publish-only for the four tags ([48586647355](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586647355)): `The artifact holds exactly the packages of: ...`, and the four packages were pushed. The check passes on a real artifact.
 -   **Residual risk:** the build can still tamper with the packages it builds, and create tags and GitHub releases with the `release` job's token; `publish` then pushes them as announced. Closing it would take isolating tagging from the build.
 
+### B30. Enforce pinning and the allowed actions (behavior 10), repository level
+
+1. [x] Repository Actions permissions (the user approved the calls): `PUT repos/.../actions/permissions` with `enabled=true`, `allowed_actions=selected`, `sha_pinning_required=true`; then `PUT repos/.../actions/permissions/selected-actions` with `{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["NuGet/login@*"]}`. Before: `{"enabled":true,"allowed_actions":"all","sha_pinning_required":false}`.
+2. [x] Verify: a) the PR check on a `docs:` PR passes; b) a Release dry run passes; c) a throwaway branch with an unpinned action fails, and one with a pinned action not on the list fails (record the errors, delete the branch); d) a Dependabot check started from the UI still runs.
+3. [x] README: chapter 10 and Conventions.
+
+**Results** (2026-12-11):
+
+-   Step 1: after, `{"enabled":true,"allowed_actions":"selected","sha_pinning_required":true}` and `{"github_owned_allowed":true,"patterns_allowed":["NuGet/login@*"],"verified_allowed":false}`. Before setting `selected`, the selected-actions endpoint answered `409 Conflict: All actions and workflows are allowed on this repository`.
+-   a) #38's check ([48752223435](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752223435)): success.
+-   b) Release dry run on `main` ([48752411836](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752411836)): `release` success, `publish` skipped.
+-   c) `workflow_dispatch` only works for workflows on the default branch, so the throwaway workflows ran on `push` to `tmp/b30-policy` (deleted afterwards). Both ended in `startup_failure` with no job; the API and `gh run view` only say `This run likely failed because of a workflow file issue`, the run page gives the message:
+    -   [48752654082](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752654082), `actions/checkout@v7`: `The action actions/checkout@v7 is not allowed in zedtk/dotnet-monorepo-release-lab because all actions must be from a repository owned by zedtk, created by GitHub, or match the pattern: NuGet/login@*. All actions must also be pinned to a full-length commit SHA`
+    -   [48752651759](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752651759), `dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d` (v4.0.3): the same message with that action.
+    -   **Observed:** one combined message for both rules; actions owned by `zedtk` are allowed implicitly.
+-   d) Dependabot check started from the UI ([48754889945](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48754889945), `github_actions in /.`): success. **Observed:** its job uses `github/dependabot-action@main`, not pinned, and the policy did not block it.
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B29).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B29 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B30).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B30 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -894,3 +911,7 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 | B28 (forced publish failure, re-run) | [48574467798](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48574467798) (attempt 1 failed in `publish`; attempt 2: `--failed`) | `Project1@v8.2.5-beta-fix-b28-beta.1` and the three dependents' `-beta-fix-b28-beta.1` | all four, by attempt 2 | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b28-beta.1 | yes: only `publish` re-ran, with attempt 1's artifact |
 | B29 (unannounced package) | [48586157382](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586157382) (`--ref fix/b29-beta`, `extra-package=true`) | `Project1@v8.2.5-beta-fix-b29-beta.0` and the three dependents' `-beta-fix-b29-beta.0` | none: `publish` failed at the check, before the login | n/a | yes |
 | B29 (publish-only) | [48586647355](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48586647355) (`--ref fix/b29-beta`) | none | all four `-beta-fix-b29-beta.0` | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b29-beta.0 | yes: check passed |
+| B30 (dry run, policy on) | [48752411836](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752411836) | none | none | n/a | yes: pinned allowed actions run |
+| B30 (unpinned action) | [48752654082](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752654082) (`push` to `tmp/b30-policy`) | none | none | n/a | yes: startup failure |
+| B30 (action not allowed) | [48752651759](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752651759) (`push` to `tmp/b30-policy`) | none | none | n/a | yes: startup failure |
+| B30 (Dependabot) | [48754889945](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48754889945) | none | none | n/a | yes: still runs |

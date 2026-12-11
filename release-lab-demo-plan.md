@@ -856,10 +856,27 @@ The `publish` job requires a `.nupkg` and a `.snupkg` per tag (B29), but runs af
     -   #21 `fix: Bump Microsoft.Extensions.Logging.Abstractions from 11.0.0 to 11.0.1`: its check planned a patch for **all four** packages, not only Project2 to Project4 as expected: `Directory.Packages.props` is a root file and the title has no scope (chapter 8, B15). Rebased after #20 ([48831309157](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48831309157)), merged as `170de96`.
 -   Step 4 ([48832338799](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48832338799), `main` at `170de96`): guard `none, stable release`; baselines on the feed at once; "Validate before tagging" validated Project1 8.2.5, Project2 1.4.5, Project3 1.1.5, Project4 1.1.5, symbols included (B31's check, first time on `main`); `publish` downloaded with v8.0.2 (digests `70e07712…` both sides), passed B29's check (first time on `main`), and pushed the four. Releases `immutable: true`.
 
+### B33. NuGet dependency bumps release nothing by default (behavior 8)
+
+**Decision (2026-12-11, the user):** the NuGet entry at `/` in `dependabot.yml` uses `prefix: chore` instead of `fix`. A bump releases nothing and ships with the next real release. The other entries are unchanged.
+
+1. [x] `ci:` PR changing that entry's prefix to `chore` (#43).
+2. [x] Prove the default path, like B27: a `chore:` PR pinning `Microsoft.Extensions.Logging.Abstractions` back to 11.0.0 (#44), then a Dependabot check from the UI. Expected: `chore: Bump ...`, no release, no scope warning.
+3. [x] Prove the urgent path on that PR without merging: retitle it `fix(Project2): bump Microsoft.Extensions.Logging.Abstractions to 11.0.1`, record what the check plans, comment `@dependabot rebase`, then set the `chore:` title back.
+4. [x] README: chapter 8, Conventions, "Applying to another repository".
+
+**Results** (2026-12-11):
+
+-   Steps 1 and 2: #43 merged as `0739122`, #44 as `df479d8` (its check planned no release). The `nuget in /` job triggered by #43's merge ([48837757415](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48837757415), 17:34:25) ran before #44 pinned 11.0.0 (17:35:43), read 11.0.1 and opened nothing. Two UI checks only started `github_actions` jobs; the third started every entry, and `nuget in /.` ([48847229964](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48847229964)) opened #45, `chore: Bump Microsoft.Extensions.Logging.Abstractions from 11.0.0 to 11.0.1`, changing only `Directory.Packages.props`. **Verified:** its check ([48847766456](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48847766456)) planned no release, and gave no scope warning (`include: scope` adds no scope for NuGet).
+-   Step 3:
+    -   Retitled `fix(Project2): bump Microsoft.Extensions.Logging.Abstractions to 11.0.1` ([48848005123](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48848005123)): **all four** packages get a patch: Project1 8.2.6 ("derived from conventional commits data"), Project2 1.4.6, Project3 1.1.6, Project4 1.1.6. **There is no narrow urgent path:** `Directory.Packages.props` is an input of every project, and a scope that is not a project's name still gives it a patch (as in B14). An urgent bump is therefore a plain `fix: bump <package> to <version>`, which patches every package. A `VersionOverride` in the one project's `.csproj` would keep the change out of the root file; not tested.
+    -   `@dependabot rebase`: a no-op, Dependabot replied "Looks like this PR is already up-to-date with main! If you'd still like to recreate it from scratch, overwriting any edits, you can request `@dependabot recreate`." The edited title stayed. A real rebase of an edited PR was not tested (the user chose to record it as is).
+    -   Title set back to `chore: Bump ...`; check [48854592225](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48854592225): no release.
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B32).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B32 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B33).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B33 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -952,3 +969,5 @@ The `publish` job requires a `.nupkg` and a `.snupkg` per tag (B29), but runs af
 | B32 (unpinned action in `pr.yml`) | [48804779411](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48804779411) (PR #41) | none | none | n/a | yes: startup failure, PR blocked |
 | B32 (beta, download-artifact v8) | [48819559176](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48819559176) (`--ref fix/b32-download-v8`) | `Project1@v8.2.5-beta-fix-b32-download-v8.0` and the three dependents' `-beta-fix-b32-download-v8.0` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.5-beta-fix-b32-download-v8.0 | yes |
 | B32 (stable from `main`) | [48832338799](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48832338799) | `Project1@v8.2.5`, `Project2@v1.4.5`, `Project3@v1.1.5`, `Project4@v1.1.5` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.5 | yes: first `main` run of B29 and B31, with v8 |
+| B33 (Dependabot NuGet bump, `chore:`) | [48847766456](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48847766456) (PR check, #45) | none | none | n/a | yes: no release, no scope warning |
+| B33 (retitled `fix(Project2):`) | [48848005123](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48848005123) (PR check, #45) | none | none | n/a | no: all four would get a patch, Project1 included |

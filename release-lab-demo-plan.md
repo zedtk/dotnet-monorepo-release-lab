@@ -812,8 +812,19 @@ The `release` job runs build code and fills the artifact; `publish` pushed whate
 ### B30. Enforce pinning and the allowed actions (behavior 10), repository level
 
 1. [x] Repository Actions permissions (the user approved the calls): `PUT repos/.../actions/permissions` with `enabled=true`, `allowed_actions=selected`, `sha_pinning_required=true`; then `PUT repos/.../actions/permissions/selected-actions` with `{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["NuGet/login@*"]}`. Before: `{"enabled":true,"allowed_actions":"all","sha_pinning_required":false}`.
-2. [ ] Verify: a) the PR check on a `docs:` PR passes; b) a Release dry run passes; c) a throwaway branch with an unpinned action fails, and one with a pinned action not on the list fails (record the errors, delete the branch); d) a Dependabot check started from the UI still runs.
-3. [ ] README: chapter 10 and Conventions.
+2. [x] Verify: a) the PR check on a `docs:` PR passes; b) a Release dry run passes; c) a throwaway branch with an unpinned action fails, and one with a pinned action not on the list fails (record the errors, delete the branch); d) a Dependabot check started from the UI still runs.
+3. [x] README: chapter 10 and Conventions.
+
+**Results** (2026-12-11):
+
+-   Step 1: after, `{"enabled":true,"allowed_actions":"selected","sha_pinning_required":true}` and `{"github_owned_allowed":true,"patterns_allowed":["NuGet/login@*"],"verified_allowed":false}`. Before setting `selected`, the selected-actions endpoint answered `409 Conflict: All actions and workflows are allowed on this repository`.
+-   a) #38's check ([48752223435](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752223435)): success.
+-   b) Release dry run on `main` ([48752411836](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752411836)): `release` success, `publish` skipped.
+-   c) `workflow_dispatch` only works for workflows on the default branch, so the throwaway workflows ran on `push` to `tmp/b30-policy` (deleted afterwards). Both ended in `startup_failure` with no job; the API and `gh run view` only say `This run likely failed because of a workflow file issue`, the run page gives the message:
+    -   [48752654082](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752654082), `actions/checkout@v7`: `The action actions/checkout@v7 is not allowed in zedtk/dotnet-monorepo-release-lab because all actions must be from a repository owned by zedtk, created by GitHub, or match the pattern: NuGet/login@*. All actions must also be pinned to a full-length commit SHA`
+    -   [48752651759](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48752651759), `dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d` (v4.0.3): the same message with that action.
+    -   **Observed:** one combined message for both rules; actions owned by `zedtk` are allowed implicitly.
+-   d) Dependabot check started from the UI ([48754889945](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48754889945), `github_actions in /.`): success. **Observed:** its job uses `github/dependabot-action@main`, not pinned, and the policy did not block it.
 
 ## C. Document
 

@@ -68,6 +68,11 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q --allow-empty -m "${PR_TITLE} (#${PR_NUMBER})"
 
+      # nx release fails on a release project with no tag, so a PR adding a package could never pass (B34). Tag each new
+      # package locally at 1.0.0, never pushed, where its baseline tag goes after the merge; fails if no tag was fetched.
+      - name: Tag new packages locally
+        run: node tools/nx-release/versions.js new-projects --tag "$RUNNER_TEMP/new-projects.md"
+
       - name: Release dry run
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,5 +122,13 @@ jobs:
               done < "$RUNNER_TEMP/planned.txt"
             else
               echo "A squash merge into \`${BASE_REF}\` releases nothing."
+            fi
+            if [ -s "$RUNNER_TEMP/new-projects.md" ]; then
+              echo
+              echo "> [!IMPORTANT]"
+              echo "> New package, computed at 1.0.0 and not released by this merge. Until its baseline tag is pushed, every"
+              echo "> release run fails. Right after merging, push the tag and publish the baseline (CONTRIBUTING.md, \"Adding a package\"):"
+              echo
+              cat "$RUNNER_TEMP/new-projects.md"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

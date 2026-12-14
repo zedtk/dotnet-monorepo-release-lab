@@ -6,6 +6,8 @@ This plan starts once the lab is set up (Copilot tasks 4 to 12 done). It has thr
 -   **B.** Run the experiments that demonstrate each behavior from the README's Purpose section.
 -   **C.** Write the README chapters from what was observed.
 
+**Where the README went** (2026-12-14): the README now holds only the purpose. Its chapters are [docs/behaviors/](docs/behaviors/) (`01-independent-versions.md` … `12-consuming-betas.md`; "Releases from other branches" is in [12-consuming-betas.md](docs/behaviors/12-consuming-betas.md#releases-from-other-branches)). "Adding a package" and the contributors' Conventions are in [CONTRIBUTING.md](CONTRIBUTING.md); the maintainers' Conventions, "Repository settings", "Applying to another repository" (with "Common setup"), and "Residual risks" are in [docs/adopting.md](docs/adopting.md). Below, "README chapter N" means `docs/behaviors/` file N.
+
 Expected versions below assume each previous experiment went as expected. If one did not, recompute from the latest tags before going on.
 
 Commands are written for bash (Git Bash on Windows). For a local dry run, use `npm run release:dry-run` (`nx release --skip-publish --dry-run`), not the `nx release version` subcommand: that subcommand refuses the `release.git` section of `nx.json`.
@@ -74,7 +76,7 @@ Each project must be packed with the version of **its own latest tag**, whether 
 -   **Why not MinVer:** on a commit after a tag, MinVer produces a pre-release (1.0.0 becomes 1.0.1-alpha.0.N), and its height counts every commit, not only those touching the project. When only Project2 is released, Project2's package would depend on a Project1 pre-release that was never published.
 -   **To verify:** that `System.Environment.GetEnvironmentVariable` is accepted as an MSBuild property function on the SDK in use. **Verified** on SDK 8.0.428 (2026-12-02): the local check produced `ZeDTK.ReleaseLab.Project1.9.9.9.nupkg` and `ZeDTK.ReleaseLab.Project2.8.8.8.nupkg`, and Project2's `.nuspec` declares `<dependency id="ZeDTK.ReleaseLab.Project1" version="9.9.9" />` (that is, >= 9.9.9). Without the variables, packages fall back to 1.0.0.
 -   The project names in the loop must match the Nx names reported in task 6; `$(MSBuildProjectName)` is the `.csproj` file name.
-    -   Since 3aef03c the loop is no longer hard-coded: it reads the projects from the tags reachable from the checked-out commit (`git tag --merged HEAD -l '*@v*'`). A new package needs a baseline tag (see the README's "Adding a package").
+    -   Since 3aef03c the loop is no longer hard-coded: it reads the projects from the tags reachable from the checked-out commit (`git tag --merged HEAD -l '*@v*'`). A new package needs a baseline tag (see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-package), "Adding a package").
 -   [x] **Found while doing A8:** Nx needs version actions that work without a manifest. Nx ships version actions only for JS (`package.json`) and Docker; `@nx/dotnet` has none, up to 24.1.0. With the default `@nx/js` ones, the first dry run after tagging failed with `Cannot find packages\project2\src\package.json`, because resolving the Project1 → Project2 cascade reads the dependent's `package.json`. [`tools/nx-release/tag-only-version-actions.js`](tools/nx-release/tag-only-version-actions.js) (first named `dotnet-version-actions.js`, renamed because nothing in it is .NET-specific), set as `release.version.versionActions` in `nx.json`, reads and writes no file: versions come from the tags, and Nx still finds dependents from the project graph (the `ProjectReference` edges). Done in 093a1f6.
     -   It lives in `tools/nx-release/`, not `tools/release/`: the Visual Studio rule `[Rr]elease/` in `.gitignore` ignores any folder named `release`.
     -   Checked locally on a throwaway branch, dry runs only: an unscoped `fix:` in Project1 gives Project1 1.0.1 and Project2 1.0.1 (cascade); an unscoped `feat:` in Project2 gives Project2 1.1.0 and leaves Project1 unchanged.
@@ -142,7 +144,7 @@ The workflow trades a short-lived GitHub OIDC token for a NuGet API key that is 
         -   **The rule:** below 1.0.0, Nx shifts every bump down one level. A breaking change gives a minor bump, `feat:` gives a patch, and `fix:` stays a patch. This is `adjustSpecifierForZeroMajorVersion` in `nx/dist/src/command-line/release/utils/semver.js`, enabled by `release.version.adjustSemverBumpsForZeroMajorVersion`, which defaults to `true` (`config/config.js`).
         -   **The dry run:** on a throwaway local branch, with Project1's tags hidden locally and a local `Project1@v0.2.3` tag, `feat(Project1)!:` gave **0.3.0**, and `feat(Project1):` gave **0.2.4**. Nx logs the specifier before the shift ("major", "minor"), so the logged bump type does not match the version change.
         -   **Cleanup:** the branch and the 0.x tag were deleted, the local tags restored from the remote, and nothing was pushed.
-    -   **Consequence:** a package starting at 0.x never reaches 1.0.0 from commits alone. It needs a `<Project>@v1.0.0` tag pushed by hand (B4 shows a tag is enough), or the option set to `false`. With a 0.0.0 baseline, B3's `feat!:` would have given 0.1.0 instead of 2.0.0. README chapter 3 covers the choice.
+    -   **Consequence:** a package starting at 0.x never reaches 1.0.0 from commits alone. It needs a `<Project>@v1.0.0` tag pushed by hand (B4 shows a tag is enough), or the option set to `false`. With a 0.0.0 baseline, B3's `feat!:` would have given 0.1.0 instead of 2.0.0. [Behavior 3](docs/behaviors/03-commit-messages-decide-the-bump.md#choices) covers the choice.
 
 ### A9. Smoke test
 
@@ -158,7 +160,7 @@ For each experiment:
 2. Run `npm run release:dry-run` locally, or the workflow in dry-run mode. Run `git fetch --tags origin` first: the workflow creates the tags on the remote, and a local dry run without them computes from the previous release (seen in B3).
 3. Run the workflow for real: `gh workflow run release.yml -f dry-run=false`.
 4. Record the evidence in the log at the end of this file.
-5. Update the README chapter of the behavior the experiment proves ("How each behavior is handled, and how to reproduce it"). Explain how it works, and what another repository must set up or decide to get the same behavior. Add a short "Proven here" summary of the evidence, then update any earlier chapter that a finding changes.
+5. Update the behavior's chapter (now in [docs/behaviors/](docs/behaviors/)). Explain how it works, and what another repository must set up or decide to get the same behavior. Add a short "Proven here" summary of the evidence, then update any earlier chapter that a finding changes.
 
 To change a package without touching real code:
 
@@ -168,7 +170,7 @@ echo "// lab" >> packages/projectN/src/Lab.cs && git add packages/projectN/src/L
 
 Nx attributes a commit to a package from the files it changes, using the same logic as `nx affected`: a change in Project1 also counts for Project2, which depends on it.
 
-**The commit scope matters.** A commit counts fully for a project only if it has **no scope**, or a scope **exactly equal** to the Nx project name, case included (`Project1`, `Project2`). Any other scope, including `project1` in lower case, makes it an indirect commit for every project, capped at a patch (`getCommitsRelevantToProjects` in `nx/src/command-line/release/utils/shared.js`). Checked locally: `feat(project2):` gave Project2 1.0.1, while `feat:` and `feat(Project2):` gave 1.1.0. Write the experiment commits without a scope, or with the exact project name.
+**The commit scope matters.** A commit counts fully for a project only if it has **no scope**, or a scope **exactly equal** to the Nx project name, case included (`Project1`, `Project2`). Any other scope, including `project1` in lower case, makes it an indirect commit for every project, capped at a patch (`getCommitsRelevantToProjects` in `nx/src/command-line/release/utils/shared.js`). Nx 24.1.0 also splits the scope on commas and matches each name, so `fix(Project1,Project2):` counts fully for both (from the source, not from a run). Checked locally: `feat(project2):` gave Project2 1.0.1, while `feat:` and `feat(Project2):` gave 1.1.0. Write the experiment commits without a scope, or with the exact project name.
 
 **Consequence for dependents (found in B3):** an unscoped commit in Project1 counts fully for Project2 too, because Project2 is affected through its dependency. Project2 then gets the **same bump type** as Project1, not a patch: an unscoped `feat!:` in Project1 gave Project1 2.0.0 **and** Project2 2.0.0. With the scope `(Project1)`, the commit is indirect for Project2, which only gets the patch of the cascade (`feat(Project1)!:` gave Project1 2.0.0 and Project2 1.1.2). To keep the cascade at a patch, scope commits that change a single project with its exact name. The tradeoff: Project2 1.1.2 is a patch that requires Project1 >= 2.0.0, so a consumer that also references Project1 1.x directly is moved to a new major version by a Project2 patch. The unscoped behavior is the more conservative one for dependents.
 
@@ -226,7 +228,7 @@ The same commits without a scope gave the same Project1 versions, but Project2 f
     2. Make a `fix:` commit in Project1. `245ef7b`, `fix(Project1):`.
     3. Dry run: Project1 **3.0.1**, even though nothing else in the repo knows about 3.0.0. **Passed:** "Resolved the current version as 3.0.0 from git tag", then 3.0.1; Project2 1.1.3 → 1.1.4 (cascade).
     4. Real run: the `.nupkg` is version 3.0.1. **Passed** ([46924669003](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/46924669003)): `ZeDTK.ReleaseLab.Project1.3.0.1.nupkg`, assembly version 3.0.1.0, product version `3.0.1+245ef7b…`; Project2 1.1.4 depends on Project1 3.0.1.
--   Note: 3.0.0 itself has no package. Had Project2 been released alone between the hand-made tag and Project1's next release, it would have declared Project1 3.0.0, which is not on the feed. A hand-made tag needs publishing like a baseline (README, behavior 2).
+-   Note: 3.0.0 itself has no package. Had Project2 been released alone between the hand-made tag and Project1's next release, it would have declared Project1 3.0.0, which is not on the feed. A hand-made tag needs publishing like a baseline ([behavior 2](docs/behaviors/02-no-version-stored-in-files.md#choices)).
 
 ### B5. Safe experiments (behavior 5)
 
@@ -276,7 +278,7 @@ Optional: run the retry command with `-f dry-run=true` first. It packs without l
 
 ### B8. Beta releases from a branch
 
-Stable releases stay `main`-only; a run started on another branch releases betas with the preid `beta-<slug>` (README, "Releases from other branches"). The preid of `feature/beta-lab` is `beta-feature-beta-lab`. Versions below are "next minor" and "next patch": recompute them from the latest stable tags (3.0.2 and 1.1.5 when this was written). A local dry run with local tags (deleted afterwards) gave the versions expected in steps 1 to 3.
+Stable releases stay `main`-only; a run started on another branch releases betas with the preid `beta-<slug>` ([Releases from other branches](docs/behaviors/12-consuming-betas.md#releases-from-other-branches)). The preid of `feature/beta-lab` is `beta-feature-beta-lab`. Versions below are "next minor" and "next patch": recompute them from the latest stable tags (3.0.2 and 1.1.5 when this was written). A local dry run with local tags (deleted afterwards) gave the versions expected in steps 1 to 3.
 
 1. [x] On a branch `feature/beta-lab`, a `feat(Project1):` commit, then a real run started on that branch: `gh workflow run release.yml --ref feature/beta-lab -f dry-run=false`. Expected:
     -   `Project1@v<next minor>-beta-feature-beta-lab.0`
@@ -294,10 +296,11 @@ Stable releases stay `main`-only; a run started on another branch releases betas
 -   Step 2 ([47157260152](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47157260152)): `feat(Project1)!:` gave counter `.1` for both projects, no new major. Project2's beta depends on the Project1 `.1` beta.
 -   Step 3 ([47157613620](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47157613620)): the branch was fast-forwarded into `main`. A local dry run gave Project1 3.0.2 → **4.0.0** (major, from the `!`) and Project2 1.1.5 → **1.1.6**; the real run tagged both and pushed both packages.
 -   Step 4: the version step logged only `Project1: 4.0.0` and `Project2: 1.1.6`, and Project2 1.1.6 declares Project1 **4.0.0**.
+-   `applyPreidToDependents` (local dry run, before the setting was on): without it, the cascade gave Project2 a stable 1.1.6, logged for "a dependency was bumped", so a stable package could depend on a beta. In that dry run, the commit also reached Project2 through the project graph, which gave the beta anyway; the setting covers the cascade itself.
 
 ### B9. Add a package (behavior 6)
 
-Proves the README's "Adding a package" rules on a real package. Project3 depends on Project2, so the graph becomes Project1 ← Project2 ← Project3.
+Proves the "Adding a package" rules (now in [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-package)) on a real package. Project3 depends on Project2, so the graph becomes Project1 ← Project2 ← Project3.
 
 1. [x] Add `packages/project3/src/Project3.csproj`, on the same pattern as `Project2.csproj`:
     -   `<PackageId>ZeDTK.ReleaseLab.Project3</PackageId>`, with its own title and description, and `<IsPackable>true</IsPackable>`

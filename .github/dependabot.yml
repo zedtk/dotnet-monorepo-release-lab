@@ -1,7 +1,7 @@
 version: 2
 updates:
   # Runtime and build dependencies of the packages: a bump releases nothing and ships with the next release. For an urgent
-  # bump, edit the PR title to fix(<Project>): before merging (see the README, chapter 8).
+  # bump, retitle the PR to a plain fix:, which patches every package (see CONTRIBUTING.md, "Dependency updates").
   - package-ecosystem: nuget
     directory: /
     schedule:

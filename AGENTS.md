@@ -1,4 +1,4 @@
-- Before choosing a commit type or scope, follow the README's Conventions section.
+- Before choosing a commit type or scope, follow CONTRIBUTING.md.
 - Never trigger the Release workflow without being asked.
 
 <!-- nx configuration start-->

@@ -277,7 +277,7 @@ jobs:
         if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         run: dotnet build DotnetMonorepoReleaseLab.sln -c Release
 
-      # The Nx project name must equal the .csproj file name (see the README's "Adding a package").
+      # The Nx project name must equal the .csproj file name (see CONTRIBUTING.md, "Adding a package").
       - name: Pack the packages of the released tags
         if: ${{ inputs.dry-run == false || inputs.publish-tags != '' }}
         id: pack

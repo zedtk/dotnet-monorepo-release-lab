@@ -7,6 +7,7 @@
 //   node tools/nx-release/versions.js plan <env file> <planned file>     what nx release would create, without creating
 //   node tools/nx-release/versions.js wait-baselines <env file> <planned file>   wait for the validation baselines
 //   node tools/nx-release/versions.js audit [summary file]               feed versions published outside the process
+//   node tools/nx-release/versions.js new-projects [--tag] [summary file]   release projects without a tag yet
 //   node tools/nx-release/versions.js self-check
 // The feed modes read the service index from NUGET_SOURCE.
 const { execFileSync } = require('node:child_process');
@@ -85,12 +86,56 @@ async function plan(envFile, plannedFile, preid) {
 }
 
 function packageId(project) {
+    const file = csproj(project);
+    // shortcut: reads <PackageId> from the .csproj text, not from MSBuild; use `dotnet msbuild -getProperty:PackageId` if it ever moves to a props file.
+    const id = readFileSync(file, 'utf8').match(/<PackageId>\s*([^<\s]+)\s*<\/PackageId>/)?.[1];
+    if (!id) throw new Error(`No <PackageId> in ${file}`);
+    return id;
+}
+
+function csproj(project) {
     const files = execFileSync('git', ['ls-files', `packages/**/${project}.csproj`], { encoding: 'utf8' }).split('\n').filter(Boolean);
     if (files.length !== 1) throw new Error(`Expected one ${project}.csproj under packages/, found: ${files.join(', ') || 'none'}`);
-    // shortcut: reads <PackageId> from the .csproj text, not from MSBuild; use `dotnet msbuild -getProperty:PackageId` if it ever moves to a props file.
-    const id = readFileSync(files[0], 'utf8').match(/<PackageId>\s*([^<\s]+)\s*<\/PackageId>/)?.[1];
-    if (!id) throw new Error(`No <PackageId> in ${files[0]}`);
-    return id;
+    return files[0];
+}
+
+// Release projects with no tag reachable from HEAD. Without any release tag in the checkout, the tags were not fetched:
+// treating every project as new would make the dry run report "no changes", so refuse instead.
+function newProjects(releaseProjects, taggedProjects, anyTag) {
+    if (!anyTag) throw new Error('No release tag (*@v*) in this checkout: fetch the tags (fetch-depth: 0) before computing versions');
+    return releaseProjects.filter((project) => !taggedProjects.has(project));
+}
+
+// A package added since the last baseline tags: nx release fails on a project with no tag, so the PR adding it could not
+// pass the check. With --tag (pr.yml, a throwaway checkout), tag each new project locally, never pushed, at 1.0.0 on the
+// first commit that touched its folder: where its real baseline tag goes after the merge. Without it (release.yml), fail
+// and say which baseline tag to push.
+function newProjectsMode(createTags, summaryFile) {
+    const nxPackage = require.resolve('nx/package.json');
+    const nx = require('node:path').join(nxPackage, '..', require(nxPackage).bin.nx);
+    const patterns = JSON.parse(readFileSync('nx.json', 'utf8')).release.projects;
+    const output = execFileSync(process.execPath, [nx, 'show', 'projects', '--json', '-p', ...patterns], { encoding: 'utf8' });
+    const releaseProjects = JSON.parse(output.slice(output.indexOf('[')));
+    const anyTag = execFileSync('git', ['tag', '-l', '*@v*'], { encoding: 'utf8' }).trim() !== '';
+    const found = newProjects(releaseProjects, new Set(tagVersions().keys()), anyTag);
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const lines = [];
+    for (const project of found) {
+        const root = csproj(project).replace(/\/[^/]+$/, '');
+        const first = execFileSync('git', ['rev-list', '--reverse', 'HEAD', '--', root], { encoding: 'utf8' }).split('\n')[0];
+        const tag = `${project}@v1.0.0`;
+        if (createTags) {
+            execFileSync('git', ['tag', tag, first]);
+            console.log(`${project}: new package, tagged ${tag} locally on ${first.slice(0, 7)} (not pushed)`);
+        } else {
+            console.log(`::error::${project} has no release tag: push its baseline tag on the commit that added it, then publish it (CONTRIBUTING.md, "Adding a package")`);
+        }
+        // In pr.yml, HEAD is the simulated squash commit, which never reaches main: name the commit only once it is there.
+        const where = createTags && first === head ? '<the squash commit of this PR>' : first;
+        lines.push(`- ${project}: \`git tag -a ${tag} -m "Baseline 1.0.0" ${where} && git push origin ${tag}\`, then \`gh workflow run release.yml -f dry-run=false -f publish-tags="${tag}"\``);
+    }
+    if (summaryFile && lines.length) appendFileSync(summaryFile, `${lines.join('\n')}\n`);
+    return createTags || found.length === 0;
 }
 
 async function flatContainer() {
@@ -160,6 +205,9 @@ function selfCheck() {
         ['1.0.1', '1.1.0-beta-gone.0', '9.9.9'],
         'audit: a stable version needs a tag on main, a pre-release any tag, case-insensitive',
     );
+    assert.deepEqual(newProjects(['P1', 'P5'], new Set(['P1']), true), ['P5'], 'new project: a release project with no tag');
+    assert.deepEqual(newProjects(['P1'], new Set(['P1']), true), [], 'no new project');
+    assert.throws(() => newProjects(['P1', 'P5'], new Set(), false), /No release tag/, 'no tag fetched: refuse, never "all new"');
     console.log('versions.js self-check passed');
 }
 
@@ -171,8 +219,9 @@ const preid = process.env.PREID ?? '';
     else if (mode === 'plan') await plan(args[0], args[1], preid);
     else if (mode === 'wait-baselines') await waitBaselines(args[0], args[1]);
     else if (mode === 'audit') ok = await audit(args[0]);
+    else if (mode === 'new-projects') ok = newProjectsMode(args[0] === '--tag', args[0] === '--tag' ? args[1] : args[0]);
     else if (mode === 'self-check') selfCheck();
-    else throw new Error(`Unknown mode '${mode}': expected tags, plan, wait-baselines, audit or self-check`);
+    else throw new Error(`Unknown mode '${mode}': expected tags, plan, wait-baselines, audit, new-projects or self-check`);
     // Nx may leave handles open after releaseVersion.
     process.exit(ok ? 0 : 1);
 })().catch((error) => {

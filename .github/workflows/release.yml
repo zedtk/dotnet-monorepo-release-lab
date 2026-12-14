@@ -151,6 +151,21 @@ jobs:
       - name: Check the version script
         run: node tools/nx-release/versions.js self-check
 
+      # nx release fails on a release project with no tag, with a generic message: name the baseline tag to push instead.
+      - name: Check that every package has a baseline tag
+        if: ${{ inputs.publish-tags == '' }}
+        run: |
+          if ! node tools/nx-release/versions.js new-projects "$RUNNER_TEMP/new-projects.md"; then
+            {
+              echo "### Missing baseline tags"
+              echo
+              echo "Each new package needs a baseline tag on the commit that added it, and that baseline published:"
+              echo
+              cat "$RUNNER_TEMP/new-projects.md"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
       - name: Restore .NET dependencies
         run: dotnet restore DotnetMonorepoReleaseLab.sln
 

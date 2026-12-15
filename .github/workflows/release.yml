@@ -239,11 +239,11 @@ jobs:
         if: ${{ inputs.publish-tags == '' }}
         run: |
           args=(--skip-publish)
-          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ $DRY_RUN = "true" ]; then args+=(--dry-run); fi
           if [ -n "$PREID" ]; then args+=(--preid "$PREID"); fi
           npx nx release "${args[@]}"
         env:
-          DRY_RUN: ${{ inputs.dry-run }}
+          DRY_RUN: ${{ inputs.dryrun }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: List the tags created by this run

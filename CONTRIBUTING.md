@@ -65,3 +65,41 @@ These files count as a change to every package: `Directory.Build.props`, `Direct
     ```
 
     A package that is not released in a run keeps its latest tag's version, and a dependent released in that run declares that version: if it is not on the feed, consumers cannot restore the dependent. The package's next release is also checked for API compatibility against it: the next `fix(Project5):` gives 1.0.1, validated against 1.0.0.
+
+## Publishing from a fork
+
+To publish your own build of the packages, from your fork, use [fork-snapshot.yml](.github/workflows/fork-snapshot.yml). The `ZeDTK.ReleaseLab.` IDs belong to this repository's NuGet account, and its trusted publishing policy refuses forks: your packages go to your own feed, under your own package ID prefix, through your own policy. Nothing here changes how this repository publishes: its jobs never run in it, whatever its variables.
+
+**What a run publishes.** Every package, as a pre-release `<version>-fork-<owner>.<run number>`, for example `Contoso.ReleaseLab.Project4 1.1.5-fork-contoso.3`:
+
+-   `<version>` is what a stable release of the commit would give the package: its next version if the commits since its latest tag change it, otherwise that tag's version.
+-   `<owner>` is your account name, lowercased, with every character outside `[a-z0-9]` replaced by `-`.
+-   The run number is the workflow's own, in your fork. A re-run keeps it.
+-   Each package declares its dependencies at the versions of the same run, so a pinned package brings consistent dependencies.
+-   No tag, no GitHub release, and no package validation: your IDs have no earlier version to validate against.
+
+**Versions only increase if your fork's history does.** The run number makes every version new, but a later snapshot sorts above an earlier one only if `<version>` did not go down. It goes down after a reset or a force-push to an older base, or a run from a branch behind the previous one. Consumers should pin an exact version.
+
+**Setting it up:**
+
+1. **Fork the repository**, then enable its workflows (the fork's Actions tab: "I understand my workflows, go ahead and enable them").
+2. **An account on the feed.** Try it on the NuGet test gallery, int.nugettest.org, first. On nuget.org, you can ask for your prefix to be reserved ([ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation)).
+3. **A trusted publishing policy** on that gallery (account → Trusted Publishing → Create): repository owner your account, repository your fork's name, workflow file **`fork-snapshot.yml`**, environment empty, package glob `<your prefix>*`, "Push new packages and package versions".
+4. **Five repository variables in your fork** (`gh variable set <name> -R <you>/<repo> -b "<value>"`). Outside this repository, the workflow reads only these:
+
+    | Variable | Test gallery | nuget.org |
+    | --- | --- | --- |
+    | `FORK_PACKAGE_PREFIX` | your prefix, ending with a dot (`Contoso.ReleaseLab.`), not `ZeDTK.ReleaseLab.` | the same |
+    | `FORK_NUGET_SOURCE` | `https://apiint.nugettest.org/v3/index.json` | `https://api.nuget.org/v3/index.json` |
+    | `FORK_NUGET_USER` | your profile name on the gallery: the policy's creator | the same |
+    | `FORK_NUGET_TOKEN_SERVICE_URL` | `https://int.nugettest.org/api/v2/token` | `https://www.nuget.org/api/v2/token` |
+    | `FORK_NUGET_AUDIENCE` | `https://int.nugettest.org` | `https://www.nuget.org` |
+
+5. **Run it**: `gh workflow run fork-snapshot.yml -R <you>/<repo>` is a dry run: it builds, tests and packs, checks the packages, and lists each with its version and dependencies in the `publish` job's summary. Then `gh workflow run fork-snapshot.yml -R <you>/<repo> -f dry-run=false` publishes. Add `--ref <branch>` to publish another branch. If the push fails, "Re-run failed jobs" pushes the same versions and skips those already on the feed.
+
+> [!WARNING]
+> **nuget.org keeps every version.** A pushed version cannot be deleted, only unlisted, and stays restorable by its exact version. Every real run pushes every package. Try it on the test gallery first.
+
+-   **Do not run `release.yml` in your fork.** It would create tags and GitHub releases in your fork, then fail at the NuGet login: this repository's policy refuses forks.
+-   **"Sync fork" updates branches, not tags.** Until you fetch them (`git fetch upstream --tags && git push origin --tags`), your snapshots' `<version>` comes from older tags. Nothing breaks: only the base version lags.
+-   **Consumers** map your prefix to your feed in their `nuget.config` (`<packageSource key="..."><package pattern="Contoso.ReleaseLab.*" /></packageSource>`, as this repository's [nuget.config](nuget.config) does), and add the package with `--version <snapshot>`: without it, NuGet ignores pre-releases.

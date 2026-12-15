@@ -8,7 +8,7 @@
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
 
         <!-- Code Analyzers -->
-        <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
+        <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
         <PackageVersion Include="Roslynator.Formatting.Analyzers" Version="5.0.1" />
     </ItemGroup>
 </Project>

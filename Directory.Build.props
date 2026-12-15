@@ -10,7 +10,7 @@
         <Authors>Ze Dev ToolKit (ZeDTK)</Authors>
         <Company>Ze Dev ToolKit</Company>
         <Copyright>Copyright © Ze Dev ToolKit (ZeDTK)</Copyright>
-        <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/zedtk/dotnet-monorepo-release-lab</PackageProjectUrl>
         <RepositoryUrl>https://github.com/zedtk/dotnet-monorepo-release-lab</RepositoryUrl>
         <RepositoryType>git</RepositoryType>

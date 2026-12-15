@@ -84,7 +84,7 @@ To publish your own build of the packages, from your fork, use [fork-snapshot.ym
 
 1. **Fork the repository**, then enable its workflows (the fork's Actions tab: "I understand my workflows, go ahead and enable them").
 2. **An account on the feed.** Try it on the NuGet test gallery, int.nugettest.org, first. On nuget.org, you can ask for your prefix to be reserved ([ID prefix reservation](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation)).
-3. **A trusted publishing policy** on that gallery (account → Trusted Publishing → Create): repository owner your account, repository your fork's name, workflow file **`fork-snapshot.yml`**, environment empty, package glob `<your prefix>*`, "Push new packages and package versions".
+3. **A trusted publishing policy** on that gallery (account → Trusted Publishing → Create): repository owner your account, repository your fork's name, workflow file **`fork-snapshot.yml`**, environment empty, package glob `<your prefix>*`, "Push new packages and package versions". The glob limits the key: a key from such a policy was refused (403) when it pushed an ID outside it, even one owned by the same NuGet account.
 4. **Five repository variables in your fork** (`gh variable set <name> -R <you>/<repo> -b "<value>"`). Outside this repository, the workflow reads only these:
 
     | Variable | Test gallery | nuget.org |

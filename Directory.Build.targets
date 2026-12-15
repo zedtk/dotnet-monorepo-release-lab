@@ -1,0 +1,13 @@
+<Project>
+    <!-- Fork snapshots only (.github/workflows/fork-snapshot.yml, CONTRIBUTING.md "Publishing from a fork"): the fork's
+         package ID prefix replaces the one in each .csproj, and the package points to the fork, not to this repository.
+         Imported after the project file, so it overrides its <PackageId>. This repository's workflows never set
+         LAB_PACKAGE_ID_PREFIX, so nothing changes here. -->
+    <PropertyGroup Condition="'$(LAB_PACKAGE_ID_PREFIX)' != '' and '$(IsPackable)' == 'true'">
+        <PackageId>$(LAB_PACKAGE_ID_PREFIX)$(MSBuildProjectName)</PackageId>
+        <PackageProjectUrl>$(GITHUB_SERVER_URL)/$(GITHUB_REPOSITORY)</PackageProjectUrl>
+        <RepositoryUrl>$(GITHUB_SERVER_URL)/$(GITHUB_REPOSITORY)</RepositoryUrl>
+        <!-- Snapshots have no GitHub release. -->
+        <PackageReleaseNotes></PackageReleaseNotes>
+    </PropertyGroup>
+</Project>

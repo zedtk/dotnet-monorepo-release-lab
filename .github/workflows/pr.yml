@@ -24,6 +24,33 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Every workflow in .github/workflows/, so a broken one cannot be merged. actionlint is pinned by its version and
+      # by a SHA256 written here, not read from its release; Dependabot does not update them: bump both together
+      # (docs/adopting.md, "Rules for maintainers"). shellcheck comes with the runner image; without it actionlint
+      # silently skips the shell checks, so its absence fails the step.
+      - name: Lint the workflows
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          # actionlint's documented format for GitHub error annotations (docs/usage.md).
+          ACTIONLINT_FORMAT: '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}}%0A```%0A{{replace $err.Snippet "\\n" "%0A"}}%0A```\n{{end}}'
+        run: |
+          if ! command -v shellcheck > /dev/null; then
+            echo "::error::shellcheck is not on the runner: actionlint would skip the shell checks"
+            exit 1
+          fi
+          shellcheck --version
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          if ! echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict; then
+            echo "::error::${archive} does not match the SHA256 in pr.yml: not running it"
+            exit 1
+          fi
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -version
+          "$RUNNER_TEMP/actionlint" -format "$ACTIONLINT_FORMAT"
+
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

@@ -8,6 +8,7 @@
 //   node tools/nx-release/versions.js wait-baselines <env file> <planned file>   wait for the validation baselines
 //   node tools/nx-release/versions.js audit [summary file]               feed versions published outside the process
 //   node tools/nx-release/versions.js new-projects [--tag] [summary file]   release projects without a tag yet
+//   node tools/nx-release/versions.js snapshot <env file> <list file> <suffix>   fork snapshots: every project, -<suffix>
 //   node tools/nx-release/versions.js self-check
 // The feed modes read the service index from NUGET_SOURCE.
 const { execFileSync } = require('node:child_process');
@@ -61,7 +62,8 @@ function tags(envFile, preid) {
     }
 }
 
-async function plan(envFile, plannedFile, preid) {
+// What nx release would give each release project, without writing anything.
+async function nxVersions(preid) {
     const { releaseVersion } = require('nx/release');
     // gitCommit, gitTag and stageChanges must all be set: otherwise Nx refuses the release.git section of nx.json.
     const { projectsVersionData } = await releaseVersion({
@@ -72,6 +74,11 @@ async function plan(envFile, plannedFile, preid) {
         preid: preid || undefined,
         verbose: false,
     });
+    return projectsVersionData;
+}
+
+async function plan(envFile, plannedFile, preid) {
+    const projectsVersionData = await nxVersions(preid);
     const versionsByProject = tagVersions();
     const planned = [];
     for (const [project, data] of Object.entries(projectsVersionData)) {
@@ -83,6 +90,28 @@ async function plan(envFile, plannedFile, preid) {
         console.log(`${project}: ${data.currentVersion} -> ${data.newVersion ?? 'unchanged'} (baseline ${base || 'none'})`);
     }
     writeFileSync(plannedFile, planned.map((p) => `${p}\n`).join(''));
+}
+
+function snapshotVersion(version, suffix) {
+    if (!semver.valid(version) || semver.prerelease(version)) throw new Error(`Not a stable version to build a snapshot on: ${version}`);
+    if (!/^fork-[a-z0-9]+(-[a-z0-9]+)*\.[1-9][0-9]*$/.test(suffix)) throw new Error(`Not a snapshot suffix (fork-<owner slug>.<run number>): ${suffix}`);
+    return `${version}-${suffix}`;
+}
+
+// Fork snapshots (fork-snapshot.yml): every release project, at the version a stable release of this commit would give
+// it (planned, or its latest stable tag), plus this run's suffix. No validation baseline: the fork's package IDs have no
+// earlier version to validate against.
+async function snapshot(envFile, listFile, suffix) {
+    const projectsVersionData = await nxVersions('');
+    const versionsByProject = tagVersions();
+    const projects = Object.keys(projectsVersionData).sort();
+    for (const project of projects) {
+        const data = projectsVersionData[project];
+        const version = snapshotVersion(data.newVersion ?? latest(versionsByProject.get(project) ?? [], '') ?? data.currentVersion, suffix);
+        appendFileSync(envFile, `LAB_VERSION_${project}=${version}\nLAB_BASELINE_${project}=\n`);
+        console.log(`${project}: ${data.currentVersion} -> ${version}`);
+    }
+    writeFileSync(listFile, projects.map((p) => `${p}\n`).join(''));
 }
 
 function packageId(project) {
@@ -208,6 +237,10 @@ function selfCheck() {
     assert.deepEqual(newProjects(['P1', 'P5'], new Set(['P1']), true), ['P5'], 'new project: a release project with no tag');
     assert.deepEqual(newProjects(['P1'], new Set(['P1']), true), [], 'no new project');
     assert.throws(() => newProjects(['P1', 'P5'], new Set(), false), /No release tag/, 'no tag fetched: refuse, never "all new"');
+    assert.equal(snapshotVersion('8.2.6', 'fork-guy-lescalier.12'), '8.2.6-fork-guy-lescalier.12', 'snapshot: version plus suffix');
+    assert.throws(() => snapshotVersion('8.2.6-beta-x.0', 'fork-a.1'), /Not a stable version/, 'snapshot: never on a pre-release');
+    assert.throws(() => snapshotVersion('8.2.6', 'fork-A.1'), /Not a snapshot suffix/, 'snapshot: lowercase slug only');
+    assert.throws(() => snapshotVersion('8.2.6', 'fork-a.01'), /Not a snapshot suffix/, 'snapshot: run number without a leading zero');
     console.log('versions.js self-check passed');
 }
 
@@ -220,8 +253,9 @@ const preid = process.env.PREID ?? '';
     else if (mode === 'wait-baselines') await waitBaselines(args[0], args[1]);
     else if (mode === 'audit') ok = await audit(args[0]);
     else if (mode === 'new-projects') ok = newProjectsMode(args[0] === '--tag', args[0] === '--tag' ? args[1] : args[0]);
+    else if (mode === 'snapshot') await snapshot(args[0], args[1], args[2]);
     else if (mode === 'self-check') selfCheck();
-    else throw new Error(`Unknown mode '${mode}': expected tags, plan, wait-baselines, audit, new-projects or self-check`);
+    else throw new Error(`Unknown mode '${mode}': expected tags, plan, wait-baselines, audit, new-projects, snapshot or self-check`);
     // Nx may leave handles open after releaseVersion.
     process.exit(ok ? 0 : 1);
 })().catch((error) => {

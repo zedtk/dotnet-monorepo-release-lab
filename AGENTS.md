@@ -1,5 +1,5 @@
 - Before choosing a commit type or scope, follow CONTRIBUTING.md.
-- Never trigger the Release workflow without being asked.
+- Release dry runs (dry-run=true, the default) may be started without asking. Never start a real run (dry-run=false), including publish-only, push a tag, or merge without asking.
 
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->

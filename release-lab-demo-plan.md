@@ -945,6 +945,11 @@ Goal: whoever forks this repository can publish their own build of the packages,
         -   All `GuyLescalier.ReleaseLab.*`, `net10.0` and `net11.0`, no `ZeDTK.*` dependency.
     -   The fork had no GitHub release and still 155 tags, as upstream. A `net10.0` console app pinned to `GuyLescalier.ReleaseLab.Project4 1.1.5-fork-guylescalier.3` restored `...Project1 8.2.5-fork-guylescalier.3` and `...Project2 1.4.5-fork-guylescalier.3` transitively.
     -   **Observed:** with no change since the tags, every `<version>` is the latest tag's, so `8.2.5-fork-guylescalier.3` sorts below upstream's `8.2.5` by semver. It does not matter, because the IDs differ, but it does not mean "after 8.2.5".
+-   The policy's glob, 2026-12-15, on the user's go-ahead: the same NuGet account (`GuyLescalier` on int.nugettest.org) owns `ZeDTK.ReleaseLab.*` and the fork policy (glob `GuyLescalier.ReleaseLab.*`). Can the fork's key push an upstream ID? On a throwaway fork branch (`tmp/b36-scope-test`, from upstream `main`, deleted afterwards), a `push:`-triggered workflow had one job with `id-token: write` only. Its file was named `fork-snapshot.yml`, since the policy checks the file name. The job logged in with the fork's variables, cloned the public fork anonymously, packed Project1 as `ZeDTK.ReleaseLab.Project1 99.0.0-scopetest`, and pushed it with that key, without fork-snapshot.yml's check. **Verified** ([49587732400](https://github.com/GuyLescalier/dotnet-monorepo-release-lab/actions/runs/49587732400)):
+    -   The login succeeded through the fork policy.
+    -   The push was refused: `Forbidden https://int.nugettest.org/api/v2/package/ 198ms`, `error: Response status code does not indicate success: 403 (The specified API key is invalid, has expired, or does not have permission to access the specified package.)`.
+    -   Five minutes later the version was not on the feed: the flat container lists 40 versions without `99.0.0-scopetest`, and its `.nuspec` gives 404. The gallery page answers 200 for any version, but says `The specified version 99.0.0-scopetest was not found. You have been taken to version 8.2.5.`
+    -   So the glob, not the account, limits the key. A fork owner who also owns upstream packages can use the same account.
 
 ## C. Document
 
@@ -1061,3 +1066,4 @@ Goal: whoever forks this repository can publish their own build of the packages,
 | B36 (fork dry run) | [49574945275](https://github.com/GuyLescalier/dotnet-monorepo-release-lab/actions/runs/49574945275) (in the fork) | none | none | n/a | yes: check passed, nothing pushed |
 | B36 (fork snapshot) | [49575523585](https://github.com/GuyLescalier/dotnet-monorepo-release-lab/actions/runs/49575523585) (in the fork) | none | the five `GuyLescalier.ReleaseLab.*` `-fork-guylescalier.3` | `GuyLescalier.ReleaseLab.Project1` 8.2.5-fork-guylescalier.3 | yes |
 | B36 (upstream dispatch) | [49582375104](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49582375104) | none | none | n/a | yes: both jobs skipped by the guard |
+| B36 (fork key, upstream ID) | [49587732400](https://github.com/GuyLescalier/dotnet-monorepo-release-lab/actions/runs/49587732400) (`push` to the fork's `tmp/b36-scope-test`) | none | none: `ZeDTK.ReleaseLab.Project1 99.0.0-scopetest` refused, 403 | n/a | yes: the glob limits the key |

@@ -876,10 +876,33 @@ The `publish` job requires a `.nupkg` and a `.snupkg` per tag (B29), but runs af
     -   `@dependabot rebase`: a no-op, Dependabot replied "Looks like this PR is already up-to-date with main! If you'd still like to recreate it from scratch, overwriting any edits, you can request `@dependabot recreate`." The edited title stayed. A real rebase of an edited PR was not tested (the user chose to record it as is).
     -   Title set back to `chore: Bump ...`; check [48854592225](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48854592225): no release.
 
+### B34. Add a package through a pull request (behavior 6)
+
+Since `pr.yml` became a required check (B19, #26), no package had been added. Its `nx release --dry-run` was expected to fail on a project with no tag, which would block the PR adding it: the baseline tag goes on the merge commit, which does not exist before the merge.
+
+1. [x] On a branch, add Project5 (→ Project1) following CONTRIBUTING.md "Adding a package", and open `feat(Project5): add Project5`. Record what the check does.
+2. [x] If it fails on the missing tag, find the smallest fix; show the options before changing anything (the user's choice).
+3. [x] End to end, asking before each merge, the tag and each real run: merge, baseline tag, published baseline, then a `fix(Project5):` releasing only Project5.
+4. [x] CONTRIBUTING.md steps 4 and 5, behavior 6 (and 7), this section.
+
+**Results** (2026-12-14 and 2026-12-15):
+
+-   Step 1 (#57): `dotnet sln add` printed `Project ... added to the solution` and left the `.sln` unchanged (`Solution folder 'packages' already contains a project with the filename 'Project1.csproj'`), with or without `--solution-folder`, as CONTRIBUTING.md warns: edited by hand, as for Project3 and Project4. `npx nx show projects` listed Project5. **Verified:** the check ([49364049725](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49364049725)) built and tested, then failed at "Release dry run" with `No git tags matching pattern "{projectName}@v{version}" for project "Project5"`; the PR was `BLOCKED`.
+-   Step 2, options checked locally (Nx 24.1.0):
+    -   **`--projects` without Project5:** still fails, also when only Project2 changed: Nx resolves the current version of every project of the release group.
+    -   **Disk fallback** (`release.version.fallbackCurrentVersionResolver: "disk"`, version actions returning 1.0.0; `--first-release` uses the same disk version): passes, but Nx counts commits from the **parent** of the first commit touching the project (`getFirstProjectCommit` in `nx/dist/src/command-line/release/utils/git.js`, "Return the parent so the creation commit is included"), so `feat(Project5): add Project5` planned **1.1.0**, published at the merge with no baseline.
+    -   **A local tag** `Project5@v1.0.0` on the commit adding Project5: Project5 1.0.0, "No changes", the others unchanged. **Chosen** (the user, with two additions: release.yml names the missing tag, and pr.yml refuses a checkout with no `*@v*` tag at all, so that it never looks like "no changes").
+-   The fix (#58, `7cc2a37`): `versions.js new-projects [--tag]` lists the release projects (`nx show projects -p` with `nx.json`'s `release.projects`) with no tag reachable from `HEAD`; `pr.yml` tags each locally on the first commit touching its folder, and its summary gives the baseline commands; `release.yml` fails at "Check that every package has a baseline tag" (skipped in publish-only mode). Verified locally in a throwaway clone, on #57's simulated squash commit: (a) with `--tag`, Project5 1.0.0 "No changes", nothing planned; (b) every tag deleted: `No release tag (*@v*) in this checkout`, exit 1, no tag created; (c) without `--tag`: `::error::Project5 has no release tag ...`, exit 1, the tag command with the full SHA; (d) on `main`: exit 0. A first version resolved `nx/dist/bin/nx.js` directly, which Nx's `exports` refuse (`ERR_PACKAGE_PATH_NOT_EXPORTED`): it now goes through `nx/package.json`'s `bin`. #58's own check ([49366953915](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49366953915)) passed, with no new package.
+-   Step 3:
+    -   #57, updated onto `7cc2a37`: check ([49367996923](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49367996923)) passed, `Project5: new package, tagged Project5@v1.0.0 locally on 6c18963 (not pushed)`, `Project5: 1.0.0 -> unchanged (baseline none)`. Merged as `bb79386`.
+    -   Release dry run on `bb79386` ([49498464395](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49498464395)): failed at "Check that every package has a baseline tag", `Project5 has no release tag: push its baseline tag on the commit that added it, then publish it`, before the build; `publish` skipped.
+    -   `Project5@v1.0.0`, annotated, on `bb79386` (`git rev-list --reverse origin/main -- packages/project5/src | head -n 1`). Publish-only run ([49498636376](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49498636376)): `The artifact holds exactly the packages of: Project5@v1.0.0`, `.nupkg` and `.snupkg` pushed; Project5 1.0.0 declares Project1 8.2.5 (`net10.0` and `net11.0`).
+    -   #59 `fix(Project5): first change after the baseline`: check ([49498925942](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49498925942)) planned `Project5: 1.0.0 -> 1.0.1 (baseline 1.0.0)`, the four others unchanged. Merged as `9c1d461`. Dry run ([49499406843](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49499406843)): waited 60 s for Project5 1.0.0 on the feed, then validated 1.0.1. Real run ([49499853682](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49499853682)): only `Project5@v1.0.1` (release `immutable: true`, not a pre-release), only the Project5 packages pushed; the feed lists 1.0.0 and 1.0.1, and 1.0.1 declares Project1 8.2.5.
+
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B33).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B33 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B34).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B34 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -974,3 +997,11 @@ The `publish` job requires a `.nupkg` and a `.snupkg` per tag (B29), but runs af
 | B32 (stable from `main`) | [48832338799](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48832338799) | `Project1@v8.2.5`, `Project2@v1.4.5`, `Project3@v1.1.5`, `Project4@v1.1.5` | all four | `ZeDTK.ReleaseLab.Project1` 8.2.5 | yes: first `main` run of B29 and B31, with v8 |
 | B33 (Dependabot NuGet bump, `chore:`) | [48847766456](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48847766456) (PR check, #45) | none | none | n/a | yes: no release, no scope warning |
 | B33 (retitled `fix(Project2):`) | [48848005123](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48848005123) (PR check, #45) | none | none | n/a | no: all four would get a patch, Project1 included |
+| B34 (PR adding Project5, before the fix) | [49364049725](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49364049725) (PR check, #57) | none | none | n/a | as feared: failed on the missing tag, PR blocked |
+| B34 (the fix's own PR) | [49366953915](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49366953915) (PR check, #58) | none | none | n/a | yes: no new package |
+| B34 (PR adding Project5, after the fix) | [49367996923](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49367996923) (PR check, #57) | none (local tag only) | none | n/a | yes: Project5 1.0.0, unchanged |
+| B34 (dry run, no baseline tag) | [49498464395](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49498464395) | none | none | n/a | yes: failed naming the baseline tag |
+| B34 (baseline) | [49498636376](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49498636376) (publish-only) | none (`Project5@v1.0.0` by hand) | `ZeDTK.ReleaseLab.Project5` 1.0.0 | unchanged (Project5 → Project1 8.2.5) | yes |
+| B34 (`fix(Project5):` PR) | [49498925942](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49498925942) (PR check, #59) | none | none | n/a | yes: Project5 1.0.1 only |
+| B34 (dry run) | [49499406843](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49499406843) | none | none | n/a | yes: validated against 1.0.0 |
+| B34 (release) | [49499853682](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49499853682) | `Project5@v1.0.1` | `ZeDTK.ReleaseLab.Project5` 1.0.1 | unchanged | yes: only Project5 |

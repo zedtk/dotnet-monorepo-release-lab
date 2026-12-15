@@ -50,13 +50,13 @@ These files count as a change to every package: `Directory.Build.props`, `Direct
 1. **Name the Nx project like its `.csproj` file** (`Project5` for `Project5.csproj`), and check it with `npx nx show projects`. The release tags use the Nx name, and the build reads the version from an environment variable named after the file: if the two differ, the package is packed with the wrong version.
 2. **Use the package ID `ZeDTK.ReleaseLab.<Project>`**, and produce a `.snupkg` next to the `.nupkg`: `Directory.Build.props` sets `IncludeSymbols` and `SymbolPackageFormat=snupkg` for every project, so do not turn them off. Without it, the release fails before any tag with `missing: ZeDTK.ReleaseLab.<Project>.<version>.snupkg`.
 3. **Add it to `DotnetMonorepoReleaseLab.sln`**, which the workflows build. `dotnet sln add` may print `Project ... added to the solution` and leave the file unchanged (`Solution folder 'packages' already contains a project with the filename ...`): check with `dotnet sln list`, and edit the `.sln` by hand if needed.
-4. **Merge it** (for example `feat(Project5): add Project5`), then **push a baseline tag** on that commit:
+4. **Open the pull request** (for example `feat(Project5): add Project5`). Its check computes the new package at 1.0.0 and releases nothing for it; its summary gives the two commands below. **Right after merging, push the baseline tag** on the merge commit, the commit that added the package:
 
     ```bash
-    git tag -a Project5@v1.0.0 -m "Baseline 1.0.0" && git push origin Project5@v1.0.0
+    git fetch origin && git tag -a Project5@v1.0.0 -m "Baseline 1.0.0" "$(git rev-list --reverse origin/main -- packages/project5/src | head -n 1)" && git push origin Project5@v1.0.0
     ```
 
-    Until the tag exists, every release fails with `No git tags matching pattern "{projectName}@v{version}"`. `nx release --first-release` does not help: it falls back to a version stored in a file, and there is none.
+    Until the tag exists, every release run fails at "Check that every package has a baseline tag", which names the tag and the commit. The tag cannot be moved or deleted afterwards: check the commit before pushing.
 
 5. **Publish the baseline package** (this needs write access):
 
@@ -64,4 +64,4 @@ These files count as a change to every package: `Directory.Build.props`, `Direct
     gh workflow run release.yml -f dry-run=false -f publish-tags="Project5@v1.0.0"
     ```
 
-    A package that is not released in a run keeps its latest tag's version, and a dependent released in that run declares that version: if it is not on the feed, consumers cannot restore the dependent. The package's first release is also checked for API compatibility against it.
+    A package that is not released in a run keeps its latest tag's version, and a dependent released in that run declares that version: if it is not on the feed, consumers cannot restore the dependent. The package's next release is also checked for API compatibility against it: the next `fix(Project5):` gives 1.0.1, validated against 1.0.0.

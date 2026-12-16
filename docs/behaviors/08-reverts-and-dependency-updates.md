@@ -18,6 +18,10 @@ Reverting a released change, or updating a dependency, releases the right packag
     -   **GitHub Actions: `prefix: fix`**, which gives `fix(deps):` (B27). These PRs release nothing, since `.github/workflows` belongs to no project. Their titles get the PR check's scope warning.
     -   **Commands.** `@dependabot rebase` may go unanswered (B32), and does nothing on a PR already up to date (B33). `@dependabot recreate` rebuilds a PR within minutes, and overwrites any edit, the title included.
     -   **Grouped PRs.** When a grouped PR (TUnit, TUnit.Assertions, TUnit.Engine) is merged, Dependabot closes the single-package PRs that the grouped PR covers, as "no longer updatable".
+    -   **npm: `prefix: chore`** (B38), with one group for `nx` and `@nx/dotnet`, which must stay at one version, and their majors ignored: a new Nx major is done by hand.
+    -   `package.json` counts for no project, but `package-lock.json` counts for every one, like a root file. A `fix:` npm bump would patch every package.
+-   **A 7-day cooldown on every entry** (B38). Dependabot proposes a version only once it is 7 days old, and logs each skipped one with its publish date. Open PRs for a version still in its cooldown stay open.
+-   Set the cooldown explicitly. Without it, Dependabot proposed a NuGet version three hours after its release, although its docs give a 3-day default.
 
 ## Choices
 
@@ -32,4 +36,4 @@ Reverting a released change, or updating a dependency, releases the right packag
 
 ## Proven here
 
-B13, B14, B15, B33 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): `git revert` of a released fix released nothing while `fix(Project1): revert ...` did, a `fix:` bump in `Directory.Packages.props` released all four packages, scoped or not, and `chore:` bumps released nothing.
+B13, B14, B15, B33, B38 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): `git revert` of a released fix released nothing while `fix(Project1): revert ...` did, a `fix:` bump in `Directory.Packages.props` released all four packages, scoped or not, and `chore:` bumps released nothing. The cooldown held back every TUnit version younger than 7 days.

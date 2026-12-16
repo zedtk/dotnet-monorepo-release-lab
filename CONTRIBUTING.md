@@ -36,9 +36,9 @@ npx nx show projects
 
 ## Root files
 
-**Commit changes to root files as `chore:`, `ci:` or `docs:`, unless every package should be released.** These files count as a change to every package: `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`.
+**Commit changes to root files as `chore:`, `ci:` or `docs:`, unless every package should be released.** These files count as a change to every package: `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`, `package-lock.json`.
 
-Files that belong to no package release nothing, whatever the type: this guide, the README, `docs/`, `.github/`, `tools/` and the `.sln`. To see which packages a file counts for:
+Files that belong to no package release nothing, whatever the type: this guide, the README, `docs/`, `.github/`, `tools/`, `package.json` and the `.sln`. To see which packages a file counts for:
 
 ```bash
 npx nx show projects --affected --files=<file>
@@ -48,7 +48,7 @@ npx nx show projects --affected --files=<file>
 
 **A PR that changes the release machinery waits for an approval from the `release-maintainers` team**: `.github/`, `tools/`, `nx.json`, `package.json`, `package-lock.json`, and the root `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json` and `nuget.config`. Your own approval doesn't count.
 
-Every other PR merges once `check` passes. Dependabot's NuGet bumps for `/`, its GitHub Actions bumps and its SDK bumps wait too; its bumps in the test folders don't.
+Every other PR merges once `check` passes. Dependabot's NuGet bumps for `/`, its GitHub Actions, SDK and npm bumps wait too; its bumps in the test folders don't.
 
 ## Reverts
 
@@ -62,6 +62,7 @@ Every other PR merges once `check` passes. Dependabot's NuGet bumps for `/`, its
 -   **Do not comment `@dependabot recreate` on a PR whose title you edited.** Dependabot then rebuilds the PR and overwrites your title. `@dependabot rebase` does nothing on a PR already up to date.
 -   **Keep test-only package versions in the test folder's `Directory.Packages.props`**, such as `packages/project1/test/Directory.Packages.props`. Their updates then release nothing.
 -   **GitHub Actions bumps release nothing**, although Dependabot titles them `fix(deps):`. `.github/` belongs to no package, so merge them with their title unchanged.
+-   **Merge npm bumps as `chore:`, as Dependabot titles them.** `package-lock.json` counts for every package, so a `fix:` would patch them all. `nx` and `@nx/dotnet` come in one PR. Update a new Nx major by hand, after reading its migration notes.
 
 ## Adding a package
 

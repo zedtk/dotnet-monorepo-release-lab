@@ -212,7 +212,7 @@ tools/bump-actionlint.sh [<version>]  # the two values for pr.yml
 
 ## Residual risks
 
-These risks remain despite the protections of [behavior 10][b10]. The table says what would close each one.
+These risks remain despite the protections of [behavior 10][b10]. The table says what would close each one. [Residual risks for a small team](residual-risks.md) weighs each option for a production repository with two maintainers.
 
 | Risk | Why it remains | What would close it |
 | --- | --- | --- |

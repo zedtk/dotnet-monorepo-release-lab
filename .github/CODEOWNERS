@@ -1,6 +1,7 @@
-# The release machinery: what gets built, and how it gets published. A PR changing any of these paths waits for a
-# code owner's approval once the main ruleset requires code owner review (docs/residual-risks.md, item 2 B).
-# An adopter lists both maintainers, or a team with write access.
+# The release machinery: what gets built, and how it gets published. A PR changing any of these paths waits for an
+# approval from the release-maintainers team: the main ruleset lists the same paths in required_reviewers
+# (tools/rulesets/main.json). Keep both lists identical. Code owner review alone waives an author who is the only
+# code owner (B37). An adopter lists both maintainers here, or the team.
 /.github/                  @GuyLescalier
 /tools/                    @GuyLescalier
 /nx.json                   @GuyLescalier

@@ -19,9 +19,9 @@ This page weighs each [residual risk](adopting.md#residual-risks) left by the pr
 
 By threat:
 
--   **Stolen account:** with the account measures, item 1 B and item 2 B, one stolen account can still ship malicious package code, but only through a merged PR that emails the other maintainer. Only item 1 C stops it, for stable versions.
--   **Supply chain:** nothing stops a compromised build dependency from changing the packages. Items 4 and 6 make it harder and rarer.
--   **Honest mistakes:** the branch guard, item 1 B and the habits of item 2 cover most of them. Items 5 and 7 cover the recovery.
+-   **Stolen account:** even with the account measures, the environment for `main` + `next` (item 1 B) and `CODEOWNERS` on the release machinery (item 2 B), one stolen account can still ship malicious package code. It needs a merged PR, which emails the other maintainer if both watch the repository (item 2 D). Only the other maintainer's approval of stable releases (item 1 C) stops it, and only for stable versions.
+-   **Supply chain:** nothing stops a compromised build dependency from changing the packages. Lock files, `npm ci --ignore-scripts` and `persist-credentials: false` (item 4), a Dependabot cooldown and a quick review of each action bump (item 6) make it harder and rarer.
+-   **Honest mistakes:** the branch guard already in `release.yml`, the environment for `main` + `next` (item 1 B), and the habits of beta first, package validation and tests (item 2 E) cover most of them. The release runbook (item 5 A) and the runbook for a bad version (item 7) cover the recovery.
 
 Several options are untested: see [before relying on them](#before-relying-on-them).
 

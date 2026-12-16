@@ -45,7 +45,9 @@ These settings live outside git, so copying the files doesn't bring them. Set th
 
     Enter owner `<owner>`, repository `<repo>`, workflow `release.yml`, an **empty** environment, and the glob `<Prefix>*` (your package ID prefix) with "Push new packages and package versions".
 
-7. Dependabot reads the file once it is on the default branch. The `nuget` entries (`/` and each test folder) and the `dotnet-sdk` entry use `prefix: chore`; the `github-actions` entry uses `prefix: fix`. The entry for `/` ignores the test-only packages.
+7. Dependabot reads the file once it is on the default branch. The `nuget` entries (`/` and each test folder), the `dotnet-sdk` entry and the `npm` entry use `prefix: chore`; the `github-actions` entry uses `prefix: fix`.
+
+    Every entry waits 7 days after a release (`cooldown`). The entry for `/` ignores the test-only packages. The `npm` entry groups `nx` and `@nx/dotnet`, and ignores their majors, which you update by hand.
 8. `required_reviewers` in [main.json][rsm] names the team, the paths of [CODEOWNERS][co] and 1 approval. Keep both path lists identical. Code owner review alone waives an author who is the only code owner of the files ([10][b10]).
 
     [main.json][rsm] has no bypass. Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. Each bypass is then an explicit merge, recorded as `bypass` in the ruleset's rule suites.

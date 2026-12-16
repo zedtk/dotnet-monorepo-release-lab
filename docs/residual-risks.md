@@ -2,7 +2,7 @@
 
 This page weighs each [residual risk](adopting.md#residual-risks) left by the protections of [behavior 10](behaviors/10-production-protections.md). It recommends options for a **production repository with two maintainers**, publishing to nuget.org.
 
-**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37). Its other settings match the starting point described here.
+**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37), and the cooldown of items 4 F and 6 A (B38). Its other settings match the starting point described here.
 
 ## Summary
 
@@ -224,12 +224,13 @@ The riskiest actions are the ones next to the key: `NuGet/login` and `actions/do
 
 | Option | Supply chain | Cost |
 | --- | --- | --- |
-| A. A 7-day cooldown in [dependabot.yml](../.github/dependabot.yml) | Limits: most compromises are found first | Very low. **Check** each ecosystem |
+| A. A 7-day cooldown in [dependabot.yml](../.github/dependabot.yml) | Limits: most compromises are found first | Very low |
 | B. A short review of each action bump, enforced by item 2 B | Limits: catches the visible signs | Minutes per PR |
 | C. A short allowed list of actions | Stops a new third-party action without an admin | None |
 | D. Fewer actions in `publish` | Limits: only `NuGet/login` stays next to the key | Low to medium |
 
--   **A.** `cooldown: default-days: 7`, for `github-actions`, `nuget` and `npm`. Most compromises are found and removed within days, before the bump is even proposed. **Check** that each ecosystem supports it.
+-   **A.** `cooldown: default-days: 7` on every entry: `github-actions`, `nuget`, `dotnet-sdk` and `npm`. Most compromises are found and removed within days, before the bump is even proposed. All four ecosystems accept it (B38).
+    -   Set it explicitly: without it, Dependabot proposed a NuGet version three hours after its release, although its docs give a 3-day default (B38).
 -   **B.** The maintainers team's approval on `.github/` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B) makes the review happen. Check that:
     -   the new SHA matches a release tag of the expected repository, and isn't an impostor commit: a fork's commit, which GitHub also serves through the parent repository;
     -   the release notes and the commit list look normal;
@@ -269,5 +270,4 @@ These options are untested, or depend on details to check first:
 -   whether the maintainers team's approval behaves the same with two members: the lab's team has one (item 2, B);
 -   whether nx works with `--ignore-scripts` (item 4, C);
 -   whether `nx release` pushes its tags with credentials set only in its step (item 4, D);
--   whether each ecosystem supports the cooldown (item 6, A);
 -   how the organization's approval of fine-grained tokens applies to owners.

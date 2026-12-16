@@ -1,0 +1,13 @@
+# The release machinery: what gets built, and how it gets published. A PR changing any of these paths waits for a
+# code owner's approval once the main ruleset requires code owner review (docs/residual-risks.md, item 2 B).
+# An adopter lists both maintainers, or a team with write access.
+/.github/                  @GuyLescalier
+/tools/                    @GuyLescalier
+/nx.json                   @GuyLescalier
+/package.json              @GuyLescalier
+/package-lock.json         @GuyLescalier
+/Directory.Build.props     @GuyLescalier
+/Directory.Build.targets   @GuyLescalier
+/Directory.Packages.props  @GuyLescalier
+/global.json               @GuyLescalier
+/nuget.config              @GuyLescalier

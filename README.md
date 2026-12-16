@@ -1,6 +1,6 @@
 # dotnet-monorepo-release-lab
 
-A lab repository for **automated, independent semantic versioning and NuGet publishing of several .NET packages living in one repository**.
+This is a lab repository for **automated, independent semantic versioning and NuGet publishing of several .NET packages living in one repository**.
 
 > **Not real packages.** The libraries in `packages/` (`Project1`, `Project2`, …) are placeholders. Nothing goes to nuget.org: the feed is the NuGet test gallery, int.nugettest.org. Tags and releases here are disposable.
 
@@ -16,9 +16,9 @@ A repository that ships several NuGet packages has to handle the behaviors below
 6. [Adding a package](docs/behaviors/06-adding-a-package.md): a new package joins with a baseline, with no workflow change.
 7. [Pull request and merge flow](docs/behaviors/07-pull-request-and-merge-flow.md): the merge method decides which messages count. The PR check shows what a merge releases.
 8. [Reverts and dependency updates](docs/behaviors/08-reverts-and-dependency-updates.md): a revert or a dependency bump releases the right packages with the right bump.
-9. [Failure handling](docs/behaviors/09-failure-handling.md): a re-run, or a push to `main` during a release, never leaves it half-done without saying how to finish.
-10. [Production protections](docs/behaviors/10-production-protections.md): the policy, an isolated publish job, pinned and allowed actions, rulesets, immutable releases, a guard and a feed audit.
-11. [Package quality](docs/behaviors/11-package-quality.md): API compatibility checked against the commit type, reproducible builds with symbols, multi-targeting, release notes.
+9. [Failure handling](docs/behaviors/09-failure-handling.md): a re-run, or a push to `main` during a release, never leaves a release half-done without saying how to finish it.
+10. [Production protections](docs/behaviors/10-production-protections.md): the policy, an isolated publish job, pinned and allowed actions, rulesets, immutable releases, a branch guard and a feed audit protect what gets published.
+11. [Package quality](docs/behaviors/11-package-quality.md): each release checks API compatibility against the commit type, and ships reproducible builds with symbols, several target frameworks and release notes.
 12. [Consuming betas](docs/behaviors/12-consuming-betas.md): other branches release betas, which consumers get only when they ask. Forks publish snapshots.
 
 The placeholder packages have generic names, so nothing ties the lab to a real library. `Project1` has no dependency. `Project2` and `Project4` depend on `Project1`. `Project3` and `Project4` depend on `Project2`. `Project5` depends on `Project1`.

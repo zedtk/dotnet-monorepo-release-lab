@@ -4,7 +4,7 @@ Each package in `packages/` takes its version from git tags and commit messages.
 
 ## Pull request titles
 
-Write the PR title as a [Conventional Commit](https://www.conventionalcommits.org/): `<type>(<scope>): <subject>`. The squash merge puts the title plus ` (#<number>)` on `main`. The branch commits' messages never reach it.
+Write the PR title as a [Conventional Commit](https://www.conventionalcommits.org/): `<type>(<scope>): <subject>`. The squash merge puts the title plus ` (#<number>)` on `main`. The messages of the branch's commits never reach `main`.
 
 | Title | Bump of the packages it touches |
 | --- | --- |
@@ -13,7 +13,7 @@ Write the PR title as a [Conventional Commit](https://www.conventionalcommits.or
 | `!` after the type or scope, or a `BREAKING CHANGE:` footer | major |
 | `docs:`, `chore:`, `ci:`, `test:`, `perf:`, `refactor:` | none |
 
-A package takes the highest bump of its commits since its last release, once. The packages that depend on it are released with it. The pull request check shows what the merge releases. It warns when the title is not a Conventional Commit, or when a scope is not a package name.
+A package takes the highest bump among its commits since its last release, and only once: three `fix:` commits give one patch. The packages that depend on it are released with it. The pull request check shows what merging the PR would release. It warns when the title is not a Conventional Commit, or when a scope is not a package name.
 
 ## Scopes
 
@@ -52,10 +52,10 @@ npx nx show projects --affected --files=<file>
 ## Dependency updates
 
 -   **Merge dependency bumps as `chore:`.** They release nothing, and the new version ships with the next release. Keep Dependabot's NuGet titles, `chore: Bump <package> from <old> to <new>`.
--   **Retitle to `fix: bump <package> to <version>` when consumers need it now**, as for a security fix. It patches every package: `Directory.Packages.props` counts for all, and a scope does not narrow it.
--   **Do not comment `@dependabot recreate` on a PR whose title you edited.** It overwrites the edit. `@dependabot rebase` does nothing on a PR already up to date.
+-   **Retitle to `fix: bump <package> to <version>` when consumers need it now**, as for a security fix. That title patches every package: `Directory.Packages.props` counts for every package, and a scope doesn't narrow it.
+-   **Do not comment `@dependabot recreate` on a PR whose title you edited.** Dependabot then rebuilds the PR and overwrites your title. `@dependabot rebase` does nothing on a PR already up to date.
 -   **Keep test-only package versions in the test folder's `Directory.Packages.props`**, such as `packages/project1/test/Directory.Packages.props`. Their updates then release nothing.
--   **Expect nothing from GitHub Actions bumps (`fix(deps):`).** `.github/` belongs to no package.
+-   **GitHub Actions bumps release nothing**, although Dependabot titles them `fix(deps):`. `.github/` belongs to no package, so merge them with their title unchanged.
 
 ## Adding a package
 
@@ -67,7 +67,7 @@ npx nx show projects --affected --files=<file>
     dotnet sln list
     ```
 
-4. **Open the pull request**, such as `feat(Project5): add Project5`. Its check computes the package at 1.0.0, releases nothing for it, and gives the two commands below. **Right after merging, push the baseline tag** on the commit that added the package:
+4. **Open the pull request**, such as `feat(Project5): add Project5`. Its check computes 1.0.0 for the new package, plans no release, and its summary gives the commands below. **Right after merging, push the baseline tag** on the package's first commit:
 
     ```bash
     git fetch origin && git tag -a Project5@v1.0.0 -m "Baseline 1.0.0" "$(git rev-list --reverse origin/main -- packages/project5/src | head -n 1)" && git push origin Project5@v1.0.0
@@ -81,7 +81,7 @@ npx nx show projects --affected --files=<file>
     gh workflow run release.yml -f dry-run=false -f publish-tags="Project5@v1.0.0"
     ```
 
-    Until the package's next release, a released dependent declares 1.0.0, so consumers need it on the feed. The next `fix(Project5):` gives 1.0.1, validated against 1.0.0.
+    Until the new package's next release, any dependent released meanwhile declares a dependency on 1.0.0, so consumers need 1.0.0 on the feed. The next `fix(Project5):` gives 1.0.1, validated against 1.0.0.
 
 ## Publishing from a fork
 

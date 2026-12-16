@@ -2,7 +2,7 @@
 
 ## In short
 
-The bump comes from the commits that reach `main`, so the merge method decides which messages count. The pull request check shows what a merge would release. It also lints the workflows, so a broken one cannot be merged.
+The bump comes from the commits that reach `main`, so the merge method decides which messages count. The pull request check shows what a merge would release. The check also lints the workflows, so a broken workflow cannot be merged.
 
 ## How it works
 
@@ -15,24 +15,24 @@ The bump comes from the commits that reach `main`, so the merge method decides w
 
 -   Nx tags the commit the workflow runs on: the squash commit, or the merge commit.
 -   **The check builds the merge.** [pr.yml](../../.github/workflows/pr.yml) builds and tests the PR's merge commit, and runs the version script's self-check. Its permissions are read-only, and it does not log in to NuGet. It fails when the PR does not merge cleanly.
--   **It rebuilds the squash commit**: the PR branch squashed onto the base branch's tip, with the title plus ` (#<number>)` as the only message. It runs `nx release --skip-publish --dry-run` on it.
--   **Its summary lists what the merge releases**, or "nothing". It warns when the title is not a Conventional Commit, or a scope is not a release project's exact name.
+-   **The check also rebuilds the squash commit**: the PR branch squashed onto the base branch's tip, with the title plus ` (#<number>)` as the only message. The check runs `nx release --skip-publish --dry-run` on that commit.
+-   **The check's summary lists what the merge releases**, or "nothing". The summary warns when the title is not a Conventional Commit, or when a scope is not a release project's exact name.
 -   Scopes are split on commas and trimmed, as Nx does. `Project1.Tests` is not a release project.
 -   A package the PR adds is computed at 1.0.0, from a local tag the check never pushes ([behavior 6](06-adding-a-package.md)).
--   **It runs on every edit, title or not.** A required check accepts a skipped job, and the skipped run is the latest for its commit. A job skipped on a description edit once turned a failed PR mergeable.
--   **"Lint the workflows" runs first.** It runs [actionlint](https://github.com/rhysd/actionlint) on every file in `.github/workflows/`, with the runner image's shellcheck for `run:` scripts. It has no `if:`, and takes a few seconds.
--   It fails the required check on any error, annotated on the workflow's line. A shellcheck finding lands on its step's `run:` line. Without shellcheck on the runner, the step fails rather than lint without it.
--   **actionlint is pinned by hash.** The step downloads the version in `ACTIONLINT_VERSION`, and runs it only if the tarball matches `ACTIONLINT_SHA256`. It uses no action, so the allowed list does not change.
+-   **The check runs on every PR edit, not just retitles.** A required check accepts a skipped job, and a skipped run becomes the latest for its commit. A job skipped on a description edit once turned a failed PR mergeable.
+-   **"Lint the workflows" runs first.** This step runs [actionlint](https://github.com/rhysd/actionlint) on every file in `.github/workflows/`, with the runner image's shellcheck for `run:` scripts. The step has no `if:`, and takes a few seconds.
+-   The step fails the required check on any error, and annotates it on the workflow's line. A shellcheck finding lands on its step's `run:` line. If the runner has no shellcheck, the step fails rather than lint without it.
+-   **actionlint is pinned by hash.** The step downloads the version in `ACTIONLINT_VERSION`, and runs actionlint only if the tarball matches `ACTIONLINT_SHA256`. The step uses no action, so the allowed list of actions does not change.
 
 ## Choices
 
 Choose one merge method, and disable the others in the repository settings.
 
--   **Squash, recommended and the lab's.** One reviewed line, the PR title, decides the bump, and work-in-progress commits do not matter. It needs the "Pull request title" [setting](../adopting.md#repository-settings) and the [title rules](../../CONTRIBUTING.md#pull-request-titles).
+-   **Squash is recommended, and the lab uses it.** One reviewed line, the PR title, decides the bump, and work-in-progress commits do not matter. Squash needs the "Pull request title" [setting](../adopting.md#repository-settings) and the [title rules](../../CONTRIBUTING.md#pull-request-titles).
 -   **Merge commit.** Every branch commit must follow the convention, and its type counts: a `feat` lost in a long branch still gives a minor. The branch then needs a commit-message lint, such as commitlint.
--   **Run the whole check on every event that triggers it**, or leave the event out. Never skip its job with `if:`.
--   **Bump actionlint by hand**, both values in one `ci:` PR, whose own check runs the new version. Dependabot only updates `uses:` lines. Read the release notes first: a new check can fail workflows that passed before.
--   **Write the hash the script computes.** GitHub's asset digest and the release's checksums file come from the same place as the tarball, so they only confirm the download.
+-   **Run the whole check on every event that triggers it**, or remove that event from the triggers. Never skip the check's job with `if:`.
+-   **Bump actionlint by hand**: change both values in one `ci:` PR, whose own check then runs the new version. Dependabot only updates `uses:` lines. Read actionlint's release notes first: a new actionlint check can fail workflows that passed before.
+-   **Write the hash that the script computes.** GitHub's asset digest and the release's checksums file come from the same place as the tarball, so they only confirm the download.
 
     ```bash
     tools/bump-actionlint.sh

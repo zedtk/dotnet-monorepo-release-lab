@@ -1,4 +1,6 @@
 version: 2
+# Every entry waits 7 days after a release before proposing it (cooldown, version updates only), so that most
+# compromised releases are found and pulled first (docs/residual-risks.md, items 4 F and 6 A).
 updates:
   # Runtime and build dependencies of the packages: a bump releases nothing and ships with the next release. For an urgent
   # bump, retitle the PR to a plain fix:, which patches every package (see CONTRIBUTING.md, "Dependency updates").
@@ -6,6 +8,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -16,6 +20,8 @@ updates:
     directory: /packages/project1/test
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -25,6 +31,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: fix
       include: scope
@@ -33,5 +41,27 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
+  # The release tooling (nx, @nx/dotnet, semver). nx and @nx/dotnet must stay at one version, so they come in one PR.
+  # A new Nx major is done by hand, after reading its migration notes.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      nx:
+        patterns:
+          - "nx"
+          - "@nx/dotnet"
+    ignore:
+      - dependency-name: "nx"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@nx/dotnet"
+        update-types: ["version-update:semver-major"]

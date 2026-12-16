@@ -20,6 +20,7 @@ The bump comes from the commits that reach `main`, so the merge method decides w
 -   Scopes are split on commas and trimmed, as Nx does. `Project1.Tests` is not a release project.
 -   A package the PR adds is computed at 1.0.0, from a local tag the check never pushes ([behavior 6](06-adding-a-package.md)).
 -   **The check runs on every PR edit, not just retitles.** A required check accepts a skipped job, and a skipped run becomes the latest for its commit. A job skipped on a description edit once turned a failed PR mergeable.
+-   **Changes to the release machinery also wait for a review.** A PR touching a path of [CODEOWNERS](../../.github/CODEOWNERS) needs an approval from the `release-maintainers` team ([behavior 10](10-production-protections.md)). Other PRs merge once `check` passes.
 -   **"Lint the workflows" runs first.** This step runs [actionlint](https://github.com/rhysd/actionlint) on every file in `.github/workflows/`, with the runner image's shellcheck for `run:` scripts. The step has no `if:`, and takes a few seconds.
 -   The step fails the required check on any error, and annotates it on the workflow's line. A shellcheck finding lands on its step's `run:` line. If the runner has no shellcheck, the step fails rather than lint without it.
 -   **actionlint is pinned by hash.** The step downloads the version in `ACTIONLINT_VERSION`, and runs actionlint only if the tarball matches `ACTIONLINT_SHA256`. The step uses no action, so the allowed list of actions does not change.
@@ -40,4 +41,4 @@ Choose one merge method, and disable the others in the repository settings.
 
 ## Proven here
 
-B11, B35 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): the same branch commits gave Project2 a patch when squash-merged under a `fix(Project2):` title, and a minor with a merge commit, and a PR breaking a workflow failed at "Lint the workflows".
+B11, B35, B37 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): the same branch commits gave Project2 a patch when squash-merged under a `fix(Project2):` title, and a minor with a merge commit. A PR breaking a workflow failed at "Lint the workflows", and PRs on owned paths waited for the team.

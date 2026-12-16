@@ -21,6 +21,8 @@ Setup: [settings](../adopting.md#repository-settings), [rules](../adopting.md#ru
 -   A workflow breaking either rule fails at startup, with no job. Only the run page says why, in one message for both rules. For `pr.yml`, the required check never reports: the PR stays blocked. Dependabot's `github/dependabot-action@main` job is not blocked.
 -   **Rulesets.** The ruleset on `main` requires a PR and a passing `check` on an up-to-date branch, and refuses force pushes and deletion. Nx's push leaves `main` untouched, so that ruleset never blocks a release.
 -   The tag ruleset refuses updating or deleting a release tag.
+-   **The release machinery waits for the maintainers team.** The `main` ruleset's `required_reviewers` gives the paths of `CODEOWNERS`, with 1 approval from `release-maintainers`, and 0 approvals elsewhere. An author's own approval doesn't count.
+-   Code owner review alone isn't enough: GitHub waives it when the author is the only code owner of the changed files.
 -   **Immutable releases.** Releases created while immutable releases are on have `immutable: true`. Older releases stay mutable. With the tag ruleset, a version cannot be retagged or replayed. Recover with a publish-only run, which writes no ref, or the next version.
 -   `gh release delete` can still delete an immutable release, as only its tag is protected, and that release can never be recreated. So validation runs before tagging ([behavior 11](11-package-quality.md)).
 -   **The branch guard blocks mistakes, not misuse.** The step "Check the pre-release id against the branch" fails when `main` would release a beta, or when another branch would release a stable version. An edited workflow can skip that step.
@@ -35,7 +37,8 @@ Setup: [settings](../adopting.md#repository-settings), [rules](../adopting.md#ru
 -   **Leave tag creation open in the ruleset.** If tag creation is restricted, `GITHUB_TOKEN` cannot push tags, and the GitHub Actions app cannot bypass the restriction. A deploy key or App token would need a secret.
 -   The tradeoff is that anyone with write access can create a release tag, which changes the next computed version ([behavior 2](02-no-version-stored-in-files.md)). Making a GitHub App token the only tag creator avoids that risk.
 -   **Immutable releases**: turn them on for production, and off only while experimenting ([behavior 5](05-safe-experiments.md)).
+-   **No bypass for two maintainers.** Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. The rule suites then record each bypass merge as `bypass`.
 
 ## Proven here
 
-B18, B19, B25, B26, B28 to B30, B32, B36 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): the policies refused other workflows, forks and IDs outside the glob, rulesets and immutable releases held, only `publish` got a token, and an unpinned action blocked a PR.
+B18, B19, B25, B26, B28 to B30, B32, B36, B37 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): the policies refused other workflows, forks and IDs outside the glob, rulesets and immutable releases held, only `publish` got a token, and an unpinned action blocked a PR. The team's approval blocked owned-path PRs, and the rule suites recorded a bypass.

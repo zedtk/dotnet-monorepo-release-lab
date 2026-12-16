@@ -2,7 +2,7 @@
 
 This page weighs each [residual risk](adopting.md#residual-risks) left by the protections of [behavior 10](behaviors/10-production-protections.md). It recommends options for a **production repository with two maintainers**, publishing to nuget.org.
 
-**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). The lab's other settings match the starting point described here.
+**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37). Its other settings match the starting point described here.
 
 ## Summary
 
@@ -10,16 +10,16 @@ This page weighs each [residual risk](adopting.md#residual-risks) left by the pr
 | --- | --- | --- | --- | --- |
 | All | — | Stolen account | Passkeys, classic tokens restricted, short-lived fine-grained tokens | Trivial |
 | 1 | [Publish key from any branch](#1-anyone-with-write-access-can-get-a-publish-key) | Stolen account, honest mistakes | Environment `nuget` for `main` + `next`, required by the policy; rehearse on the test gallery | Small |
-| 2 | [Releasing your own change](#2-anyone-with-write-access-can-release-their-own-change-as-stable) | Stolen account, honest mistakes | `CODEOWNERS` on the release machinery + code owner review; watch the repository | Small |
+| 2 | [Releasing your own change](#2-anyone-with-write-access-can-release-their-own-change-as-stable) | Stolen account, honest mistakes | A maintainers team as required reviewers on the release machinery; watch the repository | Small |
 | 3 | [Audit fooled](#3-a-deliberate-publish-can-pass-the-feed-audit) | Stolen account, supply chain | Both maintainers own the nuget.org organization and read the push emails | Trivial |
 | 4 | [Build tampering](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases) | Supply chain | NuGet lock files, `npm ci --ignore-scripts`, `persist-credentials: false`, cooldown | Small |
 | 5 | [Tags without packages](#5-a-login-failure-leaves-release-tags-without-packages) | Honest mistakes | Keep the runbook; a beta after a policy change; check the policy's status | None |
-| 6 | [Compromised action](#6-a-compromised-action-at-a-newer-commit) | Supply chain | Dependabot cooldown + quick bump review, enforced by `CODEOWNERS` | Trivial |
+| 6 | [Compromised action](#6-a-compromised-action-at-a-newer-commit) | Supply chain | Dependabot cooldown + quick bump review, enforced by item 2 B | Trivial |
 | 7 | [Version can't be withdrawn](#7-a-pushed-version-cannot-be-withdrawn) | All three | Write the runbook: unlist, deprecate, advisory, support, next version | Trivial |
 
 By threat:
 
--   **Stolen account:** even with the account measures, the environment for `main` + `next` (item 1 B) and `CODEOWNERS` on the release machinery (item 2 B), one stolen account can still ship malicious package code. It needs a merged PR, which emails the other maintainer if both watch the repository (item 2 D). Only the other maintainer's approval of stable releases (item 1 C) stops it, and only for stable versions.
+-   **Stolen account:** even with the account measures, the environment for `main` + `next` (item 1 B) and the maintainers team's approval on the release machinery (item 2 B), one stolen account can still ship malicious package code. It needs a merged PR, which emails the other maintainer if both watch the repository (item 2 D). Only the other maintainer's approval of stable releases (item 1 C) stops it, and only for stable versions.
 -   **Supply chain:** nothing stops a compromised build dependency from changing the packages. Lock files, `npm ci --ignore-scripts` and `persist-credentials: false` (item 4), a Dependabot cooldown and a quick review of each action bump (item 6) make it harder and rarer.
 -   **Honest mistakes:** the branch guard already in `release.yml`, the environment for `main` + `next` (item 1 B), and the habits of beta first, package validation and tests (item 2 E) cover most of them. The release runbook (item 5 A) and the runbook for a bad version (item 7) cover the recovery.
 
@@ -74,22 +74,22 @@ A pull request from a fork doesn't open this hole, because fork PRs get no `id-t
 | --- | --- | --- | --- |
 | A. Push notification emails, as now | Detects: nuget.org sends them anyway | None: the guard already covers it | None |
 | B. Environment `nuget` for `main` + protected `next`, required by the policy | Limits: a key needs a merged PR | Stops runs from feature branches | Small |
-| C. B, plus the other maintainer's approval for stable versions | Stops it for stable versions, with `CODEOWNERS` | Limits, if the reviewer reads the dry run | Medium |
+| C. B, plus the other maintainer's approval for stable versions | Stops it for stable versions, with item 2 B | Limits, if the reviewer reads the dry run | Medium |
 | D. Betas on another feed; nuget.org only from `main` | Limits on nuget.org, but opens a hole | Stops stable versions from branches | High |
 
 -   **A.** The branch guard already refuses a stable version from a branch. Removing the guard from the workflow isn't a mistake.
 -   **B.** `publish` declares `environment: nuget`, which only `main` and a protected `next` can deploy to, and the policy requires that environment.
     -   An edit pushed to a feature branch can no longer get a key. One account can still merge a PR into `main` alone and release.
-    -   With `CODEOWNERS` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B), that account can't change the workflow, but can still ship malicious package code.
+    -   With the maintainers team's approval ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B), that account can't change the workflow, but can still ship malicious package code.
     -   It adds one mistake: if the environment names don't match, the login fails after tagging ([item 5](#5-a-login-failure-leaves-release-tags-without-packages)).
     -   Cost: no secret, a few lines of YAML, one policy edit. Betas come only from `next`, which needs a ruleset.
 -   **C.** A first job, before tagging, uses an approval-only environment with a required reviewer and "prevent self-review". `publish` uses `nuget-stable` (`main` only), and betas use `nuget-beta` (`next` only), with one policy each.
-    -   Without `CODEOWNERS`, an edited workflow merged into `next` gets a beta key, which can push stable versions too. Betas aren't protected.
+    -   Without item 2 B, an edited workflow merged into `next` gets a beta key, which can push stable versions too. Betas aren't protected.
     -   The approval must come before tagging: in `publish`, a rejection or an expired wait leaves tags without packages.
     -   Cost: every stable release waits for the other maintainer. Betas don't.
 -   **D.** Any branch can push any version, stable ones included, to the beta feed. Consumers who map your prefix to both feeds get the highest version. Cost: a second credential (a secret, or a `GITHUB_TOKEN` with `packages: write` that the build can read), two feeds to audit, and a second feed for consumers. It breaks [behavior 12](behaviors/12-consuming-betas.md).
 
-**Recommendation: B, with item 2's `CODEOWNERS`.** Add C only if both maintainers are willing to coordinate every stable release. Don't do D. Both B and C are **untested**: rehearse them on the test gallery. Run an edited `release.yml` from a feature branch, and check that GitHub blocks the environment, or that `NuGet/login` gets refused.
+**Recommendation: B, with item 2 B.** Add C only if both maintainers are willing to coordinate every stable release. Don't do D. Both B and C are **untested**: rehearse them on the test gallery. Run an edited `release.yml` from a feature branch, and check that GitHub blocks the environment, or that `NuGet/login` gets refused.
 
 ## 2. Anyone with write access can release their own change as stable
 
@@ -102,13 +102,16 @@ The most dangerous changes are the ones that change _what gets built or how it g
 | Option | Stolen account | Honest mistakes | Cost |
 | --- | --- | --- | --- |
 | A. 1 approval on every PR | Stops one account merging alone | Limits: every change gets a second look | High |
-| B. `CODEOWNERS` on sensitive paths + code owner review, 0 approvals | Limits: blocks workflow and build changes | Limits, where a mistake costs most | Low. **Check** it |
+| B. A maintainers team as required reviewers on the release machinery, 0 approvals elsewhere | Limits: blocks workflow and build changes | Limits, where a mistake costs most | Low |
 | C. Review once per release ([item 1](#1-anyone-with-write-access-can-get-a-publish-key), C) | Stops it for stable versions | Limits, if the reviewer reads the diff | Medium |
 | D. Both maintainers watch the repository | Detects a merge you don't recognize | Detects a merge that looks wrong | Trivial |
 | E. Habits: beta first, package validation, tests | None | Limits: problems show up early | None |
 
 -   **A.** An admin bypass still gets through. Every typo fix waits for the other maintainer, and Dependabot PRs pile up.
--   **B.** Both maintainers are code owners of the sensitive paths. One account can no longer change the workflow or the build alone, but can still merge malicious package code. Only PRs that touch the release machinery wait, and the other maintainer approves them, because GitHub doesn't let authors approve their own PR. **Check** that a ruleset with 0 approvals still enforces code owner review.
+-   **B.** The `main` ruleset's `required_reviewers` names a team with both maintainers, the paths of the release machinery and 1 approval. `CODEOWNERS` lists the same paths.
+    -   One account can no longer change the workflow or the build alone, but can still merge malicious package code. Only PRs touching those paths wait. An author's own approval doesn't count, so the other maintainer approves.
+    -   Code owner review alone isn't enough: GitHub waives it when the author is the only code owner of the changed files (B37).
+    -   **Untested with two members**: the lab's team has one.
 -   **C.** The reviewer reads the diff since the last tag: one approval per release, not per PR.
 -   **D.** Each merge to `main` then emails the other maintainer.
 -   **E.** A broken change shows up in a beta, or fails before tagging.
@@ -136,7 +139,7 @@ The audit can't tell that the package on the feed wasn't built from that commit.
 
 -   **A.** Every email must match a release one of you started.
 -   **B.** The ruleset restricts tag creation, and the App's key sits in an environment that only `main` can use.
-    -   One account can still merge a workflow change and release, unless `CODEOWNERS` blocks it.
+    -   One account can still merge a workflow change and release, unless item 2 B blocks it.
     -   The App token must stay in a job that runs no build code ([item 4](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), A). Otherwise the build can steal it.
     -   Cost: an App to create and maintain, a private key to store and rotate, and the end of the "no secrets" property.
 -   **C.** NuGet packages aren't easily byte-for-byte reproducible. A dependency that changes every build the same way stays undetected.
@@ -222,12 +225,12 @@ The riskiest actions are the ones next to the key: `NuGet/login` and `actions/do
 | Option | Supply chain | Cost |
 | --- | --- | --- |
 | A. A 7-day cooldown in [dependabot.yml](../.github/dependabot.yml) | Limits: most compromises are found first | Very low. **Check** each ecosystem |
-| B. A short review of each action bump, enforced by `CODEOWNERS` | Limits: catches the visible signs | Minutes per PR |
+| B. A short review of each action bump, enforced by item 2 B | Limits: catches the visible signs | Minutes per PR |
 | C. A short allowed list of actions | Stops a new third-party action without an admin | None |
 | D. Fewer actions in `publish` | Limits: only `NuGet/login` stays next to the key | Low to medium |
 
 -   **A.** `cooldown: default-days: 7`, for `github-actions`, `nuget` and `npm`. Most compromises are found and removed within days, before the bump is even proposed. **Check** that each ecosystem supports it.
--   **B.** `CODEOWNERS` on `.github/` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B) makes the review happen. Check that:
+-   **B.** The maintainers team's approval on `.github/` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B) makes the review happen. Check that:
     -   the new SHA matches a release tag of the expected repository, and isn't an impostor commit: a fork's commit, which GitHub also serves through the parent repository;
     -   the release notes and the commit list look normal;
     -   nothing unexpected changed in `dist/`. Compiled code is hard to read.
@@ -263,7 +266,7 @@ The steps below add up rather than compete:
 These options are untested, or depend on details to check first:
 
 -   whether the NuGet policy really refuses a token without its environment, and whether two policies can share one glob (item 1, B and C);
--   whether code owner review is enforced with 0 required approvals (item 2, B);
+-   whether the maintainers team's approval behaves the same with two members: the lab's team has one (item 2, B);
 -   whether nx works with `--ignore-scripts` (item 4, C);
 -   whether `nx release` pushes its tags with credentials set only in its step (item 4, D);
 -   whether each ecosystem supports the cooldown (item 6, A);

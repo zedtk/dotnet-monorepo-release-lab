@@ -74,6 +74,12 @@ jobs:
       - name: Check the version script
         run: node tools/nx-release/versions.js self-check
 
+      # A PR behind the base branch makes the squash merge below a real merge, and git merge needs an identity.
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       # Rebuild the commit a squash merge gives main: the repository's squash message is the PR title, with GitHub's
       # " (#<number>)" suffix and a blank body, on top of the current tip of the base branch.
       - name: Simulate the squash merge
@@ -92,8 +98,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q --allow-empty -m "${PR_TITLE} (#${PR_NUMBER})"
+          git commit -q --allow-empty -m "${PR_TITLE} (#${PR_NUMBER})"
 
       # nx release fails on a release project with no tag, so a PR adding a package could never pass (B34). Tag each new
       # package locally at 1.0.0, never pushed, where its baseline tag goes after the merge; fails if no tag was fetched.

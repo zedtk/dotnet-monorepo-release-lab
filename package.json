@@ -13,8 +13,8 @@
   },
   "private": true,
   "devDependencies": {
-    "@nx/dotnet": "24.1.0",
-    "nx": "24.1.0",
+    "@nx/dotnet": "24.1.1",
+    "nx": "24.1.1",
     "semver": "7.8.6"
   }
 }

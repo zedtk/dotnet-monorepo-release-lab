@@ -8,10 +8,12 @@ The repository's owner should be an organization. An organization admin sets it 
 
 -   **Require two-factor authentication for everyone**, under organization settings → Authentication security. GitHub then removes the members who don't have it. The first command below prints `true`.
 -   **Keep the organization's Actions policy from overriding the repository's.** A stricter organization policy takes over from the repository's. The second command needs an organization admin's token, or one with the `admin:org` scope.
+-   **Create a team with the maintainers, and give it write access to the repository.** The `main` ruleset requires its approval on the release machinery ([10][b10]). The third command prints the team's id, for [main.json][rsm].
 
 ```bash
 gh api orgs/<org> --jq .two_factor_requirement_enabled
 gh api orgs/<org>/actions/permissions
+gh api orgs/<org>/teams/<slug> --jq .id
 ```
 
 `enabled_repositories` must include the repository. `allowed_actions` should be `all`, so that the repository's own list of allowed actions applies. A stricter organization list must allow GitHub-owned actions and `NuGet/login@*`. Organization rules on pinning, read-only permissions or PR approvals aren't needed: the repository settings below already set all three.
@@ -22,7 +24,7 @@ These settings live outside git, so copying the files doesn't bring them. Set th
 
 | Setting | Value | See |
 | --- | --- | --- |
-| Ruleset on `main` | pull request, squash only¹, 0 approvals; `check` required, up to date; no force push or deletion | [7][b7], [10][b10] |
+| Ruleset on `main` | pull request, squash only¹, 0 approvals, but 1 from the maintainers team on the release machinery⁸; `check` required, up to date; no force push or deletion | [7][b7], [10][b10] |
 | Ruleset on release tags | `refs/tags/*@v*`: no update or deletion; creation open² | [10][b10] |
 | Merge methods | squash only¹; message "Pull request title", blank body | [3][b3], [7][b7] |
 | Delete head branches | on, Dependabot's too | [10][b10] |
@@ -34,7 +36,7 @@ These settings live outside git, so copying the files doesn't bring them. Set th
 | Policy | set in the feed's UI⁶ | [10][b10] |
 | Dependabot | updates from `.github/dependabot.yml`⁷; alerts on; security updates off | [8][b8] |
 
-1. Squash only is for a new repository. The lab also allows merge commits, to compare them with squash merges, and rebase merges, but `main`'s ruleset refuses both.
+1. Squash only is for a new repository. The lab also allows merge commits, to compare them with squash merges: in its repository settings and in its live `main` ruleset. Its settings allow rebase merges too, which the ruleset refuses.
 2. If the ruleset restricted tag creation, the `GITHUB_TOKEN` could no longer push the release tags.
 3. Set these at repository level, once every workflow is pinned. The same policy at organization level would block every repository whose workflows aren't pinned yet.
 4. Every workflow sets its own `permissions:`, so dry runs and the PR check still pass with the read-only default.
@@ -44,6 +46,9 @@ These settings live outside git, so copying the files doesn't bring them. Set th
     Enter owner `<owner>`, repository `<repo>`, workflow `release.yml`, an **empty** environment, and the glob `<Prefix>*` (your package ID prefix) with "Push new packages and package versions".
 
 7. Dependabot reads the file once it is on the default branch. The `nuget` entries (`/` and each test folder) and the `dotnet-sdk` entry use `prefix: chore`; the `github-actions` entry uses `prefix: fix`. The entry for `/` ignores the test-only packages.
+8. `required_reviewers` in [main.json][rsm] names the team, the paths of [CODEOWNERS][co] and 1 approval. Keep both path lists identical. Code owner review alone waives an author who is the only code owner of the files ([10][b10]).
+
+    [main.json][rsm] has no bypass. Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. Each bypass is then an explicit merge, recorded as `bypass` in the ruleset's rule suites.
 
 **Apply the settings with the commands below**, using an admin token. In the rulesets, [main.json][rsm] and [tags.json][rst], `integration_id: 15368` is the GitHub Actions app.
 
@@ -87,6 +92,7 @@ gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
     -   Keep `contents: write` on `release`, which pushes the tags and creates the GitHub releases. Keep the step "Configure git identity" too: annotated tags need an author, and the runner has none.
     -   Optional, for forks: [fork-snapshot.yml][fs], [Directory.Build.targets][dbt], [publishing-from-a-fork.md][fork]. These files need no setting in your repository. If you leave them out, remove `CONTRIBUTING.md`'s last section.
     -   [.github/dependabot.yml][dep].
+    -   [.github/CODEOWNERS][co], with the same paths as `required_reviewers` in [main.json][rsm].
     -   [Directory.Build.props][dbp]: `LabTagVersion` reads `LAB_VERSION_<Project>` into `Version` and `PackageReleaseNotes`. `LabBaselineVersion` reads `LAB_BASELINE_<Project>` into package validation ([11][b11]). The file also sets `ContinuousIntegrationBuild` on GitHub Actions.
     -   `Directory.Packages.props`, and one per test folder for test-only versions ([8][b8]).
     -   `global.json` pins the exact SDK, with `rollForward: disable`. `nuget.config` maps the prefix to the feed, which package validation restores the baselines from, and every other package to nuget.org.
@@ -100,6 +106,7 @@ gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
     | `zedtk/dotnet-monorepo-release-lab` | the two job `if:` of `fork-snapshot.yml`, so its jobs never run here |
     | The feed | `NUGET_SOURCE` in `release.yml` and `feed-audit.yml`, and `nuget.config`: `https://api.nuget.org/v3/index.json`¹ |
     | The policy user | `user:` of `NuGet/login` in `release.yml` |
+    | The team | its id, `21213236`, in `tools/rulesets/main.json` (`required_reviewers`); `@GuyLescalier` in `.github/CODEOWNERS`: your maintainers, or `@<org>/<team>` |
     | Project globs | `release.projects` (`packages/**`, `!**/*.Tests`) in `nx.json`; `git ls-files "packages/**/<Project>.csproj"` in `release.yml` (twice), `fork-snapshot.yml`, `versions.js` (`packageId`) |
     | `DotnetMonorepoReleaseLab.sln` | `release.yml`, `pr.yml`, `fork-snapshot.yml`, `CONTRIBUTING.md` |
     | `main` | `release.yml` (preid, guard, summaries), `pr.yml` (`branches`), `nx.json` (`defaultBase`), `versions.js` (`origin/main` in `audit`) |
@@ -197,6 +204,7 @@ Each rule links to the behavior that explains it.
 -   **Never delete a GitHub release**: an immutable one can never be recreated ([10][b10]).
 -   **Release stable versions only from `main`**. The workflow releases betas from every other branch ([12][b12]).
 -   **Keep the policy restricted** to `release.yml` and the prefix glob ([10][b10]).
+-   **Keep the paths of `CODEOWNERS` and the `required_reviewers` patterns of `main.json` identical** ([10][b10]).
 -   **Pin every action, in every workflow, to a full SHA with its version as a comment** (`@<sha> # v7.0.1`) ([10][b10]).
 -   **Have an admin allow a new third-party action** (`owner/repo@*`) before a PR uses it ([10][b10]).
 -   **Let only a minimal job request the publish key**: a job that runs no repository code ([10][b10]).
@@ -217,7 +225,7 @@ These risks remain despite the protections of [behavior 10][b10]. The table says
 | Risk | Why it remains | What would close it |
 | --- | --- | --- |
 | Anyone with write access can get a publish key | The policy checks only the file name: a `release.yml` edited on any branch can log in | An environment for `main` and a protected `next`, required by the policy¹ |
-| Anyone with write access can release their own change as stable | With 0 approvals, authors merge alone, then release | 1 approval and code owner review, with 2 maintainers or more² |
+| Anyone with write access can release their own change as stable | With 0 general approvals, authors merge package code alone, then release. Only the release machinery waits for the maintainers team² | 1 approval on every PR, with 2 maintainers or more |
 | A deliberate publish can pass the feed audit | Tag creation is open, so the publisher can tag `main` too | A GitHub App token as the only tag creator³. Meanwhile, push notification emails |
 | The build can tamper with its packages, and create tags and releases | `release` runs build code with `contents: write`, and `publish` trusts its packages | Build with `contents: read`; tag in a job running no build code |
 | A login failure leaves release tags without packages | The login runs after tagging | Nothing: "Re-run failed jobs" finishes the release. A login-only job before tagging would fail earlier |
@@ -225,7 +233,7 @@ These risks remain despite the protections of [behavior 10][b10]. The table says
 | A pushed version cannot be withdrawn | The feed keeps every version, and the audit only detects problems | Unlist the version, release the next one |
 
 1. Not tested. The lab restricted an environment to `main`; the policy's environment check comes from NuGet's documentation.
-2. A `CODEOWNERS` file owning `.github/`, `tools/nx-release/`, `nx.json`, `package.json`, the root `Directory.*` files, `global.json` and `nuget.config`. Authors cannot approve their own PR. Not tested.
+2. The team's approval comes from `required_reviewers` in the `main` ruleset. An author's own approval doesn't count, so with two maintainers in the team, the other one approves. That case is untested: the lab's team has one member.
 3. The ruleset must also restrict tag creation. Keep the App's key in an environment restricted to `main`: a repository secret can be read on any branch.
 
 [contrib]: ../CONTRIBUTING.md
@@ -242,6 +250,7 @@ These risks remain despite the protections of [behavior 10][b10]. The table says
 [fa]: ../.github/workflows/feed-audit.yml
 [fs]: ../.github/workflows/fork-snapshot.yml
 [dep]: ../.github/dependabot.yml
+[co]: ../.github/CODEOWNERS
 [dbp]: ../Directory.Build.props
 [dbt]: ../Directory.Build.targets
 [b1]: behaviors/01-independent-versions.md

@@ -44,6 +44,12 @@ Files that belong to no package release nothing, whatever the type: this guide, 
 npx nx show projects --affected --files=<file>
 ```
 
+## Reviews
+
+**A PR that changes the release machinery waits for an approval from the `release-maintainers` team**: `.github/`, `tools/`, `nx.json`, `package.json`, `package-lock.json`, and the root `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json` and `nuget.config`. Your own approval doesn't count.
+
+Every other PR merges once `check` passes. Dependabot's NuGet bumps for `/`, its GitHub Actions bumps and its SDK bumps wait too; its bumps in the test folders don't.
+
 ## Reverts
 
 -   **Revert a released change with `fix(<Project>): revert <subject>`.** Say why in the body, without "This reverts commit". Consumers then get a new version without the change.

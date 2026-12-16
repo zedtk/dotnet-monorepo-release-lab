@@ -959,19 +959,61 @@ Goal: a change to what gets built or how it gets published needs a code owner's 
 
 The organization has one member (`GuyLescalier`), and GitHub does not let authors approve their own PR. So the lab can show that an owned PR is blocked, that a bypass merges it, and that a Dependabot PR gets approved, but not a second maintainer's approval.
 
-1. [ ] `.github/CODEOWNERS`, owner `@GuyLescalier` (an adopter lists both maintainers, or a team with write access), for `/.github/`, `/tools/`, `/nx.json`, `/package.json`, `/package-lock.json`, `/Directory.Build.props`, `/Directory.Build.targets`, `/Directory.Packages.props`, `/global.json` and `/nuget.config`. `/.github/` covers the file itself. In a `ci:` PR; the ruleset does not require code owners yet, so it merges as usual. Expected: `gh api "repos/zedtk/dotnet-monorepo-release-lab/codeowners/errors?ref=<branch>"` gives `"errors": []`.
-2. [ ] **Ruleset**, after the merge: `require_code_owner_review: true` in [tools/rulesets/main.json](tools/rulesets/main.json), `required_approving_review_count` still 0, and **no bypass in that file**. Adopters copy `main.json`, and residual-risks.md recommends no bypass for two maintainers.
+1. [x] `.github/CODEOWNERS`, owner `@GuyLescalier` (an adopter lists both maintainers, or a team with write access), for `/.github/`, `/tools/`, `/nx.json`, `/package.json`, `/package-lock.json`, `/Directory.Build.props`, `/Directory.Build.targets`, `/Directory.Packages.props`, `/global.json` and `/nuget.config`. `/.github/` covers the file itself. In a `ci:` PR; the ruleset does not require code owners yet, so it merges as usual. Expected: `gh api "repos/zedtk/dotnet-monorepo-release-lab/codeowners/errors?ref=<branch>"` gives `"errors": []`.
+2. [x] **Ruleset**, after the merge: `require_code_owner_review: true` in [tools/rulesets/main.json](tools/rulesets/main.json), `required_approving_review_count` still 0, and **no bypass in that file**. Adopters copy `main.json`, and residual-risks.md recommends no bypass for two maintainers.
     -   **The lab's live ruleset only** also gets a bypass for the repository's admin role, `{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }`, which bypasses only through a PR merge. With a single member, every owned PR would otherwise be blocked for good (decision 2026-12-16, the user).
     -   Apply `main.json` with the bypass added on the fly, asking first: `jq '. + {bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request"}]}' tools/rulesets/main.json | gh api -X PUT repos/zedtk/dotnet-monorepo-release-lab/rulesets/<id> --input -`. Record that the live ruleset differs from `main.json` by this bypass.
     -   **To verify:** a ruleset with 0 required approvals still enforces code owner review.
-3. [ ] **Prove it** with two throwaway PRs, closed afterwards:
+3. [x] **Prove it** with two throwaway PRs, closed afterwards:
     -   A comment added to `packages/project1/src/Lab.cs`. Expected: `mergeStateStatus: CLEAN` once `check` passes; no review requested.
     -   A comment added to `.github/workflows/feed-audit.yml`. Expected: `@GuyLescalier` requested as reviewer, `reviewDecision: REVIEW_REQUIRED`, `mergeStateStatus: BLOCKED`, and `gh pr merge --squash` refused.
-4. [ ] **The bypass**: B38's PR (`.github/dependabot.yml`) merged with `gh pr merge --squash --admin`. **To observe:** where the bypass shows up: the PR's timeline, the ruleset's rule suites (`gh api repos/zedtk/dotnet-monorepo-release-lab/rulesets/rule-suites`, `result: bypass`), the organization's audit log.
-5. [ ] **A Dependabot PR.** #54 and #56 are merged, so make a fresh bump, as in B27 (#32) and B33 (#44):
+4. [x] **The bypass**: B38's PR (`.github/dependabot.yml`) merged with `gh pr merge --squash --admin`. **To observe:** where the bypass shows up: the PR's timeline, the ruleset's rule suites (`gh api repos/zedtk/dotnet-monorepo-release-lab/rulesets/rule-suites`, `result: bypass`), the organization's audit log.
+5. [x] **A Dependabot PR.** #54 and #56 are merged, so make a fresh bump, as in B27 (#32) and B33 (#44):
     -   A `chore:` PR pinning `Microsoft.Extensions.Logging.Abstractions` back one version, from 11.0.1 to 11.0.0, in `Directory.Packages.props`. It touches an owned file: merge it with the bypass, a second check of step 4. 11.0.1 was published on 2026-12-08, so a 7-day cooldown (B38) does not hold it back.
     -   Start "Check for updates" from the Dependabot tab (in B33, only the third check started the `nuget` entry). Expected: `chore: Bump Microsoft.Extensions.Logging.Abstractions from 11.0.0 to 11.0.1`, blocked until `GuyLescalier`, who is not its author, approves it; then it merges without a bypass.
-6. [ ] Docs: [docs/adopting.md](docs/adopting.md) (the `main` ruleset row of "Repository settings", with the lab's bypass in its footnote; the file in "Applying to another repository" step 2; a rule for maintainers; and when an adopter might add a bypass: a single maintainer, as here, or one who is often unavailable, always in "pull requests only" mode), [CONTRIBUTING.md](CONTRIBUTING.md) (which PRs wait for a code owner), [docs/residual-risks.md](docs/residual-risks.md) (item 2 B, the list of things to test), behaviors 7 and 10.
+6. [x] Docs: [docs/adopting.md](docs/adopting.md) (the `main` ruleset row of "Repository settings", with the lab's bypass in its footnote; the file in "Applying to another repository" step 2; a rule for maintainers; and when an adopter might add a bypass: a single maintainer, as here, or one who is often unavailable, always in "pull requests only" mode), [CONTRIBUTING.md](CONTRIBUTING.md) (which PRs wait for a code owner), [docs/residual-risks.md](docs/residual-risks.md) (item 2 B, the list of things to test), behaviors 7 and 10.
+
+**Results** (2026-12-16):
+
+-   Step 1 (#74, merged as `1cc59dc`): `codeowners/errors` on the branch gave `{"errors":[]}`. GitHub requested no reviewer: the author is the only code owner.
+-   Step 2: the live ruleset 29008968 was saved, then got `require_code_owner_review: true` and the admin bypass. The PUT started from GitHub's live copy, not `main.json`, so it kept `allowed_merge_methods: ["squash", "merge"]` ([docs/adopting.md](docs/adopting.md), footnote 1). The `main.json` change is #75 (step 4).
+-   Step 3, and the reads of GraphQL's `reviewDecision`, `mergeStateStatus`, `viewerCanMergeAsAdmin` and requested reviewers, with code owner review on and 0 approvals:
+
+    | PR | Author | Path | Bypass on | Bypass off |
+    | --- | --- | --- | --- | --- |
+    | #75 | GuyLescalier | `tools/rulesets/main.json` | CLEAN, `null`, nobody requested | the same |
+    | #77 (throwaway) | GuyLescalier | `.github/workflows/feed-audit.yml` | CLEAN, `null`, nobody requested | the same |
+    | #78 | GuyLescalier | `Directory.Packages.props` | CLEAN, `null`, nobody requested | not read |
+    | #80 | dependabot | `Directory.Packages.props` | **BLOCKED**, `null`, GuyLescalier requested | **BLOCKED**, the same |
+    | #76 (throwaway, control) | GuyLescalier | `packages/project1/src/Lab.cs` | CLEAN, `null`, nobody requested | the same |
+
+    -   `viewerCanMergeAsAdmin` was `false` in every read, so the bypass changed nothing. The bypass was removed (`bypass_actors: []`) only for the reads, then restored; the restored ruleset matched the saved one exactly.
+    -   **Verified:** with 0 approvals, code owner review is enforced (#80), but waived when the author is the only code owner of the changed files (#75, #77, #78). GitHub's docs present code owner approval as an option of required reviews, and don't mention the waiver.
+-   **Option E** (decision 2026-12-16, the user): `required_reviewers` in the `pull_request` rule.
+    -   **From the documentation** ("Available rules for rulesets", and the REST schema): teams only, up to 15, in the organization, with write access; `.gitignore`-style file patterns; 0 to 10 approvals per team; not available for user-owned repositories. No preview note, and no beta flag in the schema. The changelog was not checked.
+    -   Team `release-maintainers` (id 21213236) created in zedtk, with GuyLescalier only, and `push` on the repository. The ruleset got `required_reviewers: [{ reviewer: { id: 21213236, type: Team }, file_patterns: <the CODEOWNERS paths>, minimum_approvals: 1 }]`, with code owner review kept on (the user's choice), 0 approvals and the bypass.
+    -   #75 to #77 were BEHIND `main` after #78, which hid their review state: updated onto `main` first.
+
+    | PR | Author | Before E | With E |
+    | --- | --- | --- | --- |
+    | #80 | dependabot | BLOCKED, GuyLescalier requested | BLOCKED, GuyLescalier requested; the team not added |
+    | #75 | GuyLescalier | CLEAN, nobody requested | **BLOCKED, `release-maintainers` requested** |
+    | #77 | GuyLescalier | CLEAN, nobody requested | **BLOCKED, `release-maintainers` requested** |
+    | #76 | GuyLescalier | CLEAN | CLEAN |
+
+-   Step 4, the bypass, on #75 rather than B38's PR (the user's choice). `gh pr merge 75 --squash` was refused, `the base branch policy prohibits the merge`; with `--admin`, it merged as `c76e570`.
+    -   Rule suite 5873021576: `result: bypass`, with the `pull_request` evaluation `fail`, "Waiting on required approvals from zedtk/release-maintainers."
+    -   The PR's timeline shows only `review_requested`, `merged`, `closed` and `head_ref_deleted`. The organization's audit log API answered 404: it exists only on Enterprise Cloud.
+    -   #83, the same `required_reviewers` in `main.json` (adopted, the user), was bypass-merged too, as `abe45f1`: rule suite 5874051767, `bypass`. The live ruleset then equals `main.json` plus the bypass, apart from `merge` in `allowed_merge_methods` and two fields GitHub fills in (`dismissal_restriction`, `require_extra_approval_for_unattributed_changes`).
+-   Step 5: #78, `chore: pin Microsoft.Extensions.Logging.Abstractions back to 11.0.0`, planned no release, and merged as `7b17611`.
+    -   The first "Check for updates" started only `github_actions in /.` ([49828649931](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49828649931)), as in B33. The second, on the `nuget` row for `/`, started `nuget in /.` ([49831538037](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49831538037)).
+    -   That job opened #80, `chore: Bump Microsoft.Extensions.Logging.Abstractions from 11.0.0 to 11.0.1`, changing only `Directory.Packages.props`. The same Dependabot check also opened #79, #81 and #82 (TUnit, test folder, not owned).
+    -   **Verified:** GuyLescalier's approval, sent by API on the user's instruction, counts. #80 went from BLOCKED to CLEAN, and merged without a bypass as `1cf1ebd` (rule suite 5873080082, `pass`).
+-   Step 6: the docs, in the PR recording these results.
+-   **Open points:**
+    -   **Two members:** whether code owner review is also waived when the author is one of several code owners, and whether a team of two blocks an author until the other member approves. The lab's organization has one member.
+    -   **The team on a Dependabot PR:** #80 requested only the code owner, not the team. Check on B38's or B39's Dependabot PR whether `required_reviewers` itself requests the team.
+    -   **The audit log page:** whether the organization's audit log page, in the UI, shows the bypass on GitHub Free.
 
 ### B38. A cooldown on Dependabot updates (behavior 8)
 
@@ -1020,8 +1062,8 @@ Goal: every restore on GitHub Actions uses exactly the packages, and package con
 
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B36).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B36 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B37).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B37 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -1134,3 +1176,9 @@ Goal: every restore on GitHub Actions uses exactly the packages, and package con
 | B36 (fork snapshot) | [49575523585](https://github.com/GuyLescalier/dotnet-monorepo-release-lab/actions/runs/49575523585) (in the fork) | none | the five `GuyLescalier.ReleaseLab.*` `-fork-guylescalier.3` | `GuyLescalier.ReleaseLab.Project1` 8.2.5-fork-guylescalier.3 | yes |
 | B36 (upstream dispatch) | [49582375104](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49582375104) | none | none | n/a | yes: both jobs skipped by the guard |
 | B36 (fork key, upstream ID) | [49587732400](https://github.com/GuyLescalier/dotnet-monorepo-release-lab/actions/runs/49587732400) (`push` to the fork's `tmp/b36-scope-test`) | none | none: `ZeDTK.ReleaseLab.Project1 99.0.0-scopetest` refused, 403 | n/a | yes: the glob limits the key |
+| B37 (`CODEOWNERS`) | [49817527370](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49817527370) (PR check, #74) | none | none | n/a | yes: `errors: []` |
+| B37 (owned path, its author the only code owner) | [49818274853](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49818274853) (PR check, #77) | none | none | n/a | no: CLEAN, code owner review waived |
+| B37 (Dependabot PR on an owned file) | [49832285659](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49832285659) (PR check, #80) | none | none | n/a | yes: BLOCKED, code owner requested |
+| B37 (team as required reviewers) | [49836655126](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49836655126) (PR check, #77) | none | none | n/a | yes: BLOCKED, team requested |
+| B37 (bypass merge) | none (rule suite 5873021576, #75) | none | none | n/a | yes: `bypass` recorded |
+| B37 (approval) | [49839852854](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49839852854) (PR check, #80) | none | none | n/a | yes: approval counted, merged without a bypass |

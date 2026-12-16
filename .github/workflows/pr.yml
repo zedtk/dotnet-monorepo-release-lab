@@ -25,9 +25,9 @@ jobs:
           fetch-depth: 0
 
       # Every workflow in .github/workflows/, so a broken one cannot be merged. actionlint is pinned by its version and
-      # by a SHA256 written here, not read from its release; Dependabot does not update them: bump both together
-      # (docs/adopting.md, "Rules for maintainers"). shellcheck comes with the runner image; without it actionlint
-      # silently skips the shell checks, so its absence fails the step.
+      # by a SHA256 written here, not read from its release; Dependabot does not update them: bump both together with
+      # tools/bump-actionlint.sh (docs/adopting.md, "Rules for maintainers"). shellcheck comes with the runner image;
+      # without it actionlint silently skips the shell checks, so its absence fails the step.
       - name: Lint the workflows
         env:
           ACTIONLINT_VERSION: 1.7.12

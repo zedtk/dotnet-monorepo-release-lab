@@ -1,6 +1,6 @@
 name: Fork snapshot
 
-# Publishing from a fork (CONTRIBUTING.md, "Publishing from a fork"): every package under the fork's own package ID
+# Publishing from a fork (docs/publishing-from-a-fork.md): every package under the fork's own package ID
 # prefix, as a pre-release <version>-fork-<owner>.<run number>, to the fork owner's feed, through their own trusted
 # publishing policy naming this file. No tag, no GitHub release, no package validation: the fork's IDs have no earlier
 # version to validate against. In the upstream repository, release.yml publishes, and these jobs never run, whatever

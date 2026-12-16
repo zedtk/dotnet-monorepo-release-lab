@@ -14,6 +14,24 @@
         "require_code_owner_review": true,
         "require_last_push_approval": false,
         "required_review_thread_resolution": false,
+        "required_reviewers": [
+          {
+            "reviewer": { "id": 21213236, "type": "Team" },
+            "minimum_approvals": 1,
+            "file_patterns": [
+              "/.github/",
+              "/tools/",
+              "/nx.json",
+              "/package.json",
+              "/package-lock.json",
+              "/Directory.Build.props",
+              "/Directory.Build.targets",
+              "/Directory.Packages.props",
+              "/global.json",
+              "/nuget.config"
+            ]
+          }
+        ],
         "allowed_merge_methods": ["squash"]
       }
     },

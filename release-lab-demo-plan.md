@@ -953,6 +953,71 @@ Goal: whoever forks this repository can publish their own build of the packages,
     -   Five minutes later the version was not on the feed: the flat container lists 40 versions without `99.0.0-scopetest`, and its `.nuspec` gives 404. The gallery page answers 200 for any version, but says `The specified version 99.0.0-scopetest was not found. You have been taken to version 8.2.5.`
     -   So the glob, not the account, limits the key. A fork owner who also owns upstream packages can use the same account.
 
+### B37. Code owners review the release machinery (behavior 10)
+
+Goal: a change to what gets built or how it gets published needs a code owner's approval, while other PRs still merge with 0 approvals. From [docs/residual-risks.md](docs/residual-risks.md), items 2 B and 6 B (2026-12-16, the user chose it with B38 and B39). Run it before B38, whose PR touches an owned file.
+
+The organization has one member (`GuyLescalier`), and GitHub does not let authors approve their own PR. So the lab can show that an owned PR is blocked, that a bypass merges it, and that a Dependabot PR gets approved, but not a second maintainer's approval.
+
+1. [ ] `.github/CODEOWNERS`, owner `@GuyLescalier` (an adopter lists both maintainers, or a team with write access), for `/.github/`, `/tools/`, `/nx.json`, `/package.json`, `/package-lock.json`, `/Directory.Build.props`, `/Directory.Build.targets`, `/Directory.Packages.props`, `/global.json` and `/nuget.config`. `/.github/` covers the file itself. In a `ci:` PR; the ruleset does not require code owners yet, so it merges as usual. Expected: `gh api "repos/zedtk/dotnet-monorepo-release-lab/codeowners/errors?ref=<branch>"` gives `"errors": []`.
+2. [ ] **Ruleset**, after the merge: `require_code_owner_review: true` in [tools/rulesets/main.json](tools/rulesets/main.json), `required_approving_review_count` still 0, and **no bypass in that file**. Adopters copy `main.json`, and residual-risks.md recommends no bypass for two maintainers.
+    -   **The lab's live ruleset only** also gets a bypass for the repository's admin role, `{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }`, which bypasses only through a PR merge. With a single member, every owned PR would otherwise be blocked for good (decision 2026-12-16, the user).
+    -   Apply `main.json` with the bypass added on the fly, asking first: `jq '. + {bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request"}]}' tools/rulesets/main.json | gh api -X PUT repos/zedtk/dotnet-monorepo-release-lab/rulesets/<id> --input -`. Record that the live ruleset differs from `main.json` by this bypass.
+    -   **To verify:** a ruleset with 0 required approvals still enforces code owner review.
+3. [ ] **Prove it** with two throwaway PRs, closed afterwards:
+    -   A comment added to `packages/project1/src/Lab.cs`. Expected: `mergeStateStatus: CLEAN` once `check` passes; no review requested.
+    -   A comment added to `.github/workflows/feed-audit.yml`. Expected: `@GuyLescalier` requested as reviewer, `reviewDecision: REVIEW_REQUIRED`, `mergeStateStatus: BLOCKED`, and `gh pr merge --squash` refused.
+4. [ ] **The bypass**: B38's PR (`.github/dependabot.yml`) merged with `gh pr merge --squash --admin`. **To observe:** where the bypass shows up: the PR's timeline, the ruleset's rule suites (`gh api repos/zedtk/dotnet-monorepo-release-lab/rulesets/rule-suites`, `result: bypass`), the organization's audit log.
+5. [ ] **A Dependabot PR.** #54 and #56 are merged, so make a fresh bump, as in B27 (#32) and B33 (#44):
+    -   A `chore:` PR pinning `Microsoft.Extensions.Logging.Abstractions` back one version, from 11.0.1 to 11.0.0, in `Directory.Packages.props`. It touches an owned file: merge it with the bypass, a second check of step 4. 11.0.1 was published on 2026-12-08, so a 7-day cooldown (B38) does not hold it back.
+    -   Start "Check for updates" from the Dependabot tab (in B33, only the third check started the `nuget` entry). Expected: `chore: Bump Microsoft.Extensions.Logging.Abstractions from 11.0.0 to 11.0.1`, blocked until `GuyLescalier`, who is not its author, approves it; then it merges without a bypass.
+6. [ ] Docs: [docs/adopting.md](docs/adopting.md) (the `main` ruleset row of "Repository settings", with the lab's bypass in its footnote; the file in "Applying to another repository" step 2; a rule for maintainers; and when an adopter might add a bypass: a single maintainer, as here, or one who is often unavailable, always in "pull requests only" mode), [CONTRIBUTING.md](CONTRIBUTING.md) (which PRs wait for a code owner), [docs/residual-risks.md](docs/residual-risks.md) (item 2 B, the list of things to test), behaviors 7 and 10.
+
+### B38. A cooldown on Dependabot updates (behavior 8)
+
+Goal: Dependabot proposes a version only once it has been public for 7 days, so that most compromised releases are found and removed before a PR brings them in. It also starts updating the npm packages, which nothing updated so far. From [docs/residual-risks.md](docs/residual-risks.md), items 4 F and 6 A. Run it after B37.
+
+**From the documentation** ([Dependabot options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown-), read 2026-12-16), not tested:
+
+-   `cooldown` applies to version updates only, not security updates (off here).
+-   Without it, Dependabot already waits 3 days after a release.
+-   `default-days` is supported for every ecosystem used here: `nuget`, `github-actions`, `dotnet-sdk` and `npm`. `semver-major-days`, `semver-minor-days` and `semver-patch-days` are supported for `nuget`, `dotnet-sdk` and `npm`, not `github-actions`.
+-   `dependabot.yml` has no `npm` entry yet: Dependabot does not update `package.json` or `package-lock.json`, which pin `nx` 24.1.0, `@nx/dotnet` 24.1.0 and `semver` 7.8.6.
+
+1. [ ] A `ci:` PR changing [.github/dependabot.yml](.github/dependabot.yml). It touches an owned file: merge it with the bypass (B37, step 4).
+    -   `cooldown: { default-days: 7 }` on the four existing entries.
+    -   A new `npm` entry for `/`, with the same cooldown and `commit-message: { prefix: chore }`.
+    -   A group for `nx` and `@nx/dotnet`, which must stay at one version ([docs/adopting.md](docs/adopting.md), step 2), so that they always come in one PR.
+    -   `ignore` with `update-types: ["version-update:semver-major"]` for `nx`, and for `@nx/dotnet` too so the pair stays aligned: a new Nx major is done by hand, after reading its migration notes.
+2. [ ] **To verify:** Dependabot accepts the configuration. After the merge, every entry's update job (`dynamic/dependabot/dependabot-updates` runs) succeeds, with no configuration error on the repository's Dependabot page.
+3. [ ] **To observe:** a version younger than 7 days is held back. Find a dependency whose latest version is between 3 and 7 days old when checking (an action's release date, nuget.org's `published` date, or npm's `time` field), start "Check for updates", and record whether a PR opens and what the job log says. Also record what Dependabot does with an open PR whose version is still in its cooldown. It may not be reproducible on demand: record what was available.
+4. [ ] **A grouped nx bump.** If no newer `nx` minor or patch is at least 7 days old, pin `nx` and `@nx/dotnet` back one version in a `chore:` PR, as in step 5 of B37, with `package-lock.json` regenerated by `npm install`. Record:
+    -   whether one PR bumps both packages and `package-lock.json`, and its title;
+    -   what its check plans, and whether `npm ci`, the version script's self-check and the release dry run pass with the new Nx;
+    -   whether `package.json` or `package-lock.json` count for any project: `npx nx show projects --affected --files=package.json,package-lock.json`. Nx can treat a lock file change as affecting the projects that use the changed packages, and the .NET projects use none.
+5. [ ] Docs: [docs/adopting.md](docs/adopting.md) (the Dependabot row and its note), [CONTRIBUTING.md](CONTRIBUTING.md) ("Dependency updates": npm bumps, and the Nx majors done by hand), [docs/residual-risks.md](docs/residual-risks.md) (items 4 F and 6 A, the list of things to test), behavior 8.
+
+### B39. NuGet lock files in locked mode (behaviors 8 and 11)
+
+Goal: every restore on GitHub Actions uses exactly the packages, and package contents, recorded in git, and fails otherwise. From [docs/residual-risks.md](docs/residual-risks.md), item 4 B. A swapped or re-resolved package then fails the restore; a compromised version accepted in a reviewed bump still gets in.
+
+**Seen locally** (2026-12-16, SDK 11.0.101, change reverted afterwards): `RestorePackagesWithLockFile` wrote a `packages.lock.json` next to each of the six `.csproj`, with both target frameworks. A project reference is recorded by **package ID**, with no version (`"ZeDTK.ReleaseLab.Project1": { "type": "Project" }`), so the versions read from tags do not change the lock files.
+
+1. [ ] In [Directory.Build.props](Directory.Build.props): `RestorePackagesWithLockFile` always, and `RestoreLockedMode` only when `GITHUB_ACTIONS` is `true`, so that every restore on the runner is locked, including the implicit ones of `dotnet build` and `dotnet pack`, while a local restore still updates the files. Commit the six lock files, in a `chore:` PR: `Directory.Build.props` is a root file, and the lock files are in the packages' folders.
+2. [ ] **To verify**, each with a release dry run on the branch, or locally with `GITHUB_ACTIONS=true` without `--force-evaluate`, which overrides locked mode (`NU1512`):
+    -   **Package validation:** "Validate before tagging" downloads each validation baseline at restore (`LAB_BASELINE_<Project>`), a version that changes with every release. Does locked mode accept it?
+    -   **Forks:** `Directory.Build.targets` renames every package ID when `LAB_PACKAGE_ID_PREFIX` is set, and lock files record project references by ID. Expected: `fork-snapshot.yml`'s restore fails in locked mode (NU1004). If so, show the options before changing anything (the user's choice).
+    -   **nx:** a change to a lock file only counts for its package, like any file in its folder. With `chore:`, it releases nothing.
+3. [ ] **Prove it:** the PR's check passes. A throwaway PR changing a version in `Directory.Packages.props` without the lock files fails at the restore, with NU1004 naming the projects; closed afterwards.
+4. [ ] **Dependabot**, after step 1 is merged. As in B37 step 5, a `chore:` PR pins `Microsoft.Extensions.Logging.Abstractions` back to 11.0.0, with the lock files regenerated by a local restore and committed with it. Then start "Check for updates". Expected: Dependabot's bump updates `Directory.Packages.props` and every affected `packages.lock.json`, and its check passes. **To verify:** Dependabot's own restore isn't in locked mode, which would stop it from updating the lock files.
+5. [ ] **The SDK bump.** The next `dotnet-sdk` bump from Dependabot, or a simulated one: a branch whose `global.json` names another released SDK version, which `actions/setup-dotnet` installs, with its PR check as the test. **To verify:**
+    -   whether a new SDK changes the lock files. The SDK prunes the dependencies its frameworks already provide ([behavior 11](docs/behaviors/11-package-quality.md)), and its list of pruned packages can change between SDKs;
+    -   whether the bump PR's restore passes in locked mode, although Dependabot changes only `global.json`.
+
+    If it fails, show the options before changing anything (the user's choice).
+6. [ ] **End to end**, asking before each real run: a real beta from the branch, then a stable release after the merge. Expected: the same packages as before, apart from the versions.
+7. [ ] Docs: [CONTRIBUTING.md](CONTRIBUTING.md) (commit the lock files with any dependency change, and in "Adding a package"), [docs/adopting.md](docs/adopting.md) ("Applying to another repository" step 2: the two properties and the lock files), [docs/residual-risks.md](docs/residual-risks.md) (item 4 B, the list of things to test), behaviors 8 and 11.
+
 ## C. Document
 
 -   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B36).

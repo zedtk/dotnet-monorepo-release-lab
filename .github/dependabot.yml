@@ -1,15 +1,20 @@
 version: 2
-# Every entry waits 7 days after a release before proposing it (cooldown, version updates only), so that most
-# compromised releases are found and pulled first (docs/residual-risks.md, items 4 F and 6 A).
+# Version updates wait 7 days after a release before proposing it (cooldown), so that most compromised releases are found
+# and pulled first (docs/residual-risks.md, items 4 F and 6 A). The cooldown doesn't apply to security updates, so it
+# doesn't matter for the nuget entry for /, which gets security updates only.
 updates:
-  # Runtime and build dependencies of the packages: a bump releases nothing and ships with the next release. For an urgent
-  # bump, retitle the PR to a plain fix:, which patches every package (see CONTRIBUTING.md, "Dependency updates").
+  # Runtime dependencies of the packages, and the analyzers: security updates only. open-pull-requests-limit: 0 stops
+  # version updates, so the packages' dependency floors stay low, and rise only for a vulnerability or by hand. Security
+  # updates still open PRs, titled chore:, which release nothing. Retitle one to a plain fix: when consumers need the fix
+  # now, which patches every package (see CONTRIBUTING.md, "Dependency updates"). Bump the analyzers by hand.
   - package-ecosystem: nuget
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
+    # B40: 30 days, to check that the cooldown doesn't hold back a security update. Back to 7 days afterwards.
     cooldown:
-      default-days: 7
+      default-days: 30
     commit-message:
       prefix: chore
       include: scope

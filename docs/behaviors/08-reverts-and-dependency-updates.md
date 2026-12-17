@@ -33,7 +33,8 @@ Reverting a released change, or updating a dependency, releases the right packag
 -   **Pin the exact .NET SDK, with `rollForward: disable`.** With `latestFeature`, the runner took SDK 11.0.101 the day it shipped, with no commit. The test project's build failed (`MSB3030` on the `net10.0` apphost). `UseAppHost=false` in `Project1.Tests.csproj` worked around it.
 -   `latestPatch` is not enough: `setup-dotnet` installs next to the runner's preinstalled SDKs, and a newer preinstalled patch would win.
 -   **Let Dependabot's `dotnet-sdk` entry bump the pinned SDK**, with `prefix: chore`, since `global.json` counts for every package. The [PR check](07-pull-request-and-merge-flow.md) builds and tests the bump. Developers need that exact SDK.
+-   **Not chosen: NuGet lock files in locked mode** (B39). Dependabot doesn't update the lock files of the projects that get a package transitively, so each such bump would need a manual commit ([residual risks](../residual-risks.md#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), item 4 B).
 
 ## Proven here
 
-B13, B14, B15, B33, B38 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): `git revert` of a released fix released nothing while `fix(Project1): revert ...` did, a `fix:` bump in `Directory.Packages.props` released all four packages, scoped or not, and `chore:` bumps released nothing. The cooldown held back every TUnit version younger than 7 days.
+B13, B14, B15, B33, B38, B39 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): `git revert` of a released fix released nothing while `fix(Project1): revert ...` did, a `fix:` bump in `Directory.Packages.props` released all four packages, scoped or not, and `chore:` bumps released nothing. The cooldown held back every TUnit version younger than 7 days.

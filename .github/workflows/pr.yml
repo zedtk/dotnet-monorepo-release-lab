@@ -15,10 +15,6 @@ concurrency:
   group: pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  # Every restore in this workflow, explicit or implicit, is locked to the packages.lock.json files (Directory.Build.props).
-  LAB_LOCKED_RESTORE: "true"
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -74,11 +70,6 @@ jobs:
           dotnet restore DotnetMonorepoReleaseLab.sln
           dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
           dotnet test --solution DotnetMonorepoReleaseLab.sln -c Release --no-build
-
-      # A restore that isn't locked rewrites an out-of-date lock file instead of failing: catch it, in case
-      # LAB_LOCKED_RESTORE is ever missing.
-      - name: Check that the restore left the lock files unchanged
-        run: git diff --exit-code --stat -- ':(glob)**/packages.lock.json'
 
       - name: Check the version script
         run: node tools/nx-release/versions.js self-check

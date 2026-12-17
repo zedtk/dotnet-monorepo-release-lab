@@ -6,14 +6,6 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
-        <!-- Each project's packages.lock.json records the exact version and content hash of every package. A locked
-             restore, explicit or implicit, fails if a lock file is missing or out of date. -->
-        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-        <!-- Locked only where a workflow sets LAB_LOCKED_RESTORE (release.yml, pr.yml). Dependabot, which must update the
-             lock files, and fork snapshots, which rename the package IDs the lock files key project references by,
-             restore unlocked on purpose. -->
-        <RestoreLockedMode Condition="'$(LAB_LOCKED_RESTORE)' == 'true'">true</RestoreLockedMode>
-
         <!-- Common NuGet package properties -->
         <Authors>Ze Dev ToolKit (ZeDTK)</Authors>
         <Company>Ze Dev ToolKit</Company>

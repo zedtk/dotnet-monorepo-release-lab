@@ -1,5 +1,7 @@
 - Before choosing a commit type or scope, follow CONTRIBUTING.md.
 - Release dry runs (dry-run=true, the default) may be started without asking. Never start a real run (dry-run=false), including publish-only, push a tag, or merge without asking.
+- PRs touching an owned path (`.github/CODEOWNERS`, the same list as `required_reviewers` in `tools/rulesets/main.json`) stay BLOCKED until a `release-maintainers` approval. For the user's own PRs: ask, then `gh pr merge --squash --admin`. For Dependabot PRs: ask, then approve via the API and merge without the bypass.
+- Keep the paths of `.github/CODEOWNERS` and the `file_patterns` of `tools/rulesets/main.json` identical.
 
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->

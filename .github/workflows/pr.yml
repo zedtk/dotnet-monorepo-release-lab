@@ -6,13 +6,19 @@ on:
     # edited: the PR title decides the bump, so a retitle must recompute it. Every edit runs the whole check: a skipped
     # job reports "skipped", which the required check accepts, so it would hide an earlier failure on the same commit.
     types: [opened, synchronize, reopened, edited]
+  # Weekly on main, and on demand: NuGet Audit fails the run when a high or critical advisory published since affects a
+  # dependency, even with no Dependabot PR. The PR-only steps are skipped. GitHub disables a schedule after 60 days
+  # without activity in the repository.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # A newer push or edit supersedes the running check; the cancelled run stays as a non-passing check.
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}
+  group: pr-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,6 +72,9 @@ jobs:
         run: npm ci
 
       - name: Build and test
+        env:
+          # NuGet Audit's NU1900, NU1903 and NU1904 become errors (Directory.Build.props).
+          LAB_NUGET_AUDIT_ERRORS: "true"
         run: |
           dotnet restore DotnetMonorepoReleaseLab.sln
           dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
@@ -76,6 +85,7 @@ jobs:
 
       # A PR behind the base branch makes the squash merge below a real merge, and git merge needs an identity.
       - name: Configure git identity
+        if: github.event_name == 'pull_request'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -83,6 +93,7 @@ jobs:
       # Rebuild the commit a squash merge gives main: the repository's squash message is the PR title, with GitHub's
       # " (#<number>)" suffix and a blank body, on top of the current tip of the base branch.
       - name: Simulate the squash merge
+        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -103,9 +114,11 @@ jobs:
       # nx release fails on a release project with no tag, so a PR adding a package could never pass (B34). Tag each new
       # package locally at 1.0.0, never pushed, where its baseline tag goes after the merge; fails if no tag was fetched.
       - name: Tag new packages locally
+        if: github.event_name == 'pull_request'
         run: node tools/nx-release/versions.js new-projects --tag "$RUNNER_TEMP/new-projects.md"
 
       - name: Release dry run
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BASE_REF: ${{ github.base_ref }}

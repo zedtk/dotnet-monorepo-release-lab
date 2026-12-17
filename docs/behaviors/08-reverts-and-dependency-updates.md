@@ -20,7 +20,7 @@ Reverting a released change, or updating a dependency, releases the right packag
     -   **Grouped PRs.** When a grouped PR (TUnit, TUnit.Assertions, TUnit.Engine) is merged, Dependabot closes the single-package PRs that the grouped PR covers, as "no longer updatable".
     -   **npm: `prefix: chore`** (B38), with one group for `nx` and `@nx/dotnet`, which must stay at one version, and their majors ignored: a new Nx major is done by hand.
     -   `package.json` counts for no project, but `package-lock.json` counts for every one, like a root file. A `fix:` npm bump would patch every package.
--   **A 7-day cooldown on every entry** (B38). Dependabot proposes a version only once it is 7 days old, and logs each skipped one with its publish date. Open PRs for a version still in its cooldown stay open.
+-   **A 7-day cooldown on every entry** (B38). Dependabot proposes a version only once it is 7 days old, and logs each skipped one with its publish date. When it rechecks an open PR whose version is still inside the cooldown, it closes the PR as "no longer updatable" (B39).
 -   Set the cooldown explicitly. Without it, Dependabot proposed a NuGet version three hours after its release, although its docs give a 3-day default.
 
 ## Choices

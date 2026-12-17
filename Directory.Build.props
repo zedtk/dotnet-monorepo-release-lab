@@ -6,6 +6,13 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
+        <!-- Each project's packages.lock.json records the exact version and content hash of every package. On GitHub
+             Actions every restore, explicit or implicit, is locked: it fails if a lock file is missing or out of date. -->
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+        <!-- Fork snapshots rename the package IDs, which lock files key project references by: forks restore unlocked
+             (the fork owner's supply chain). -->
+        <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true' and '$(LAB_PACKAGE_ID_PREFIX)' == ''">true</RestoreLockedMode>
+
         <!-- Common NuGet package properties -->
         <Authors>Ze Dev ToolKit (ZeDTK)</Authors>
         <Company>Ze Dev ToolKit</Company>

@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- B40 only: build-only, so absent from the .nuspec. Removed afterwards. -->
+    <PackageReference Include="System.Security.Cryptography.Cose" PrivateAssets="All" />
     <ProjectReference Include="..\..\project1\src\Project1.csproj" />
   </ItemGroup>
 

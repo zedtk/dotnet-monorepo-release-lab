@@ -2,7 +2,7 @@
 
 This page weighs each [residual risk](adopting.md#residual-risks) left by the protections of [behavior 10](behaviors/10-production-protections.md). It recommends options for a **production repository with two maintainers**, publishing to nuget.org.
 
-**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37), and the cooldown of items 4 F and 6 A (B38). Its other settings match the starting point described here.
+**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37), and the cooldown of items 4 F and 6 A (B38). It tested item 4 B, lock files, and did not adopt it (B39). Its other settings match the starting point described here.
 
 ## Summary
 
@@ -12,7 +12,7 @@ This page weighs each [residual risk](adopting.md#residual-risks) left by the pr
 | 1 | [Publish key from any branch](#1-anyone-with-write-access-can-get-a-publish-key) | Stolen account, honest mistakes | Environment `nuget` for `main` + `next`, required by the policy; rehearse on the test gallery | Small |
 | 2 | [Releasing your own change](#2-anyone-with-write-access-can-release-their-own-change-as-stable) | Stolen account, honest mistakes | A maintainers team as required reviewers on the release machinery; watch the repository | Small |
 | 3 | [Audit fooled](#3-a-deliberate-publish-can-pass-the-feed-audit) | Stolen account, supply chain | Both maintainers own the nuget.org organization and read the push emails | Trivial |
-| 4 | [Build tampering](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases) | Supply chain | NuGet lock files, `npm ci --ignore-scripts`, `persist-credentials: false`, cooldown | Small |
+| 4 | [Build tampering](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases) | Supply chain | `npm ci --ignore-scripts`, `persist-credentials: false`, cooldown; lock files tested, not adopted | Small |
 | 5 | [Tags without packages](#5-a-login-failure-leaves-release-tags-without-packages) | Honest mistakes | Keep the runbook; a beta after a policy change; check the policy's status | None |
 | 6 | [Compromised action](#6-a-compromised-action-at-a-newer-commit) | Supply chain | Dependabot cooldown + quick bump review, enforced by item 2 B | Trivial |
 | 7 | [Version can't be withdrawn](#7-a-pushed-version-cannot-be-withdrawn) | All three | Write the runbook: unlist, deprecate, advisory, support, next version | Trivial |
@@ -20,7 +20,7 @@ This page weighs each [residual risk](adopting.md#residual-risks) left by the pr
 By threat:
 
 -   **Stolen account:** even with the account measures, the environment for `main` + `next` (item 1 B) and the maintainers team's approval on the release machinery (item 2 B), one stolen account can still ship malicious package code. It needs a merged PR, which emails the other maintainer if both watch the repository (item 2 D). Only the other maintainer's approval of stable releases (item 1 C) stops it, and only for stable versions.
--   **Supply chain:** nothing stops a compromised build dependency from changing the packages. Lock files, `npm ci --ignore-scripts` and `persist-credentials: false` (item 4), a Dependabot cooldown and a quick review of each action bump (item 6) make it harder and rarer.
+-   **Supply chain:** nothing stops a compromised build dependency from changing the packages. `npm ci --ignore-scripts` and `persist-credentials: false` (item 4), a Dependabot cooldown and a quick review of each action bump (item 6) make it harder and rarer.
 -   **Honest mistakes:** the branch guard already in `release.yml`, the environment for `main` + `next` (item 1 B), and the habits of beta first, package validation and tests (item 2 E) cover most of them. The release runbook (item 5 A) and the runbook for a bad version (item 7) cover the recovery.
 
 Several options are untested: see [before relying on them](#before-relying-on-them).
@@ -112,6 +112,7 @@ The most dangerous changes are the ones that change _what gets built or how it g
     -   One account can no longer change the workflow or the build alone, but can still merge malicious package code. Only PRs touching those paths wait. An author's own approval doesn't count, so the other maintainer approves.
     -   Code owner review alone isn't enough: GitHub waives it when the author is the only code owner of the changed files (B37).
     -   **Untested with two members**: the lab's team has one.
+    -   An agent that uses a maintainer's `gh` token can give that approval, and GitHub records it as the maintainer's. The control then rests on the agent asking first ([AGENTS.md](../AGENTS.md)).
 -   **C.** The reviewer reads the diff since the last tag: one approval per release, not per PR.
 -   **D.** Each merge to `main` then emails the other maintainer.
 -   **E.** A broken change shows up in a beta, or fails before tagging.
@@ -170,7 +171,7 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 | Option | Supply chain | Cost |
 | --- | --- | --- |
 | A. Split the job, and tag with `git` and `gh` only | Limits: no stray tags, releases or branches | Medium to high |
-| B. NuGet lock files in locked mode | Limits: a swapped package fails the restore | Low |
+| B. NuGet lock files in locked mode | Limits: a swapped package fails the restore | Medium. Tested, not adopted (B39) |
 | C. `npm ci --ignore-scripts` | Limits: install scripts don't run | Low, **if nx still works** |
 | D. `persist-credentials: false`, the token only in the tagging step | Limits: build steps can't read the token | Low. Untested |
 | E. Tests in a separate read-only job | Limits: test packages never get write access | Medium |
@@ -178,13 +179,16 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 | G. Few build and test dependencies, each bump reviewed | Limits: fewer ways in | Ongoing, small |
 
 -   **A.** A `build` job with `contents: read` builds, tests, packs and plans the versions. A `tag` job with `contents: write` uses **only `git` and `gh`, no nx**. This doesn't close package tampering: the package is the build's output, whichever job builds it. `nx release` is itself npm code, so the `tag` job has to rebuild the tagging and changelog without nx.
--   **B.** `RestorePackagesWithLockFile`, and `--locked-mode` in CI, which checks content hashes. A compromised version you accepted in a bump still gets in. Dependabot updates the lock files.
+-   **B.** `RestorePackagesWithLockFile`, and locked mode in CI, which fails with NU1403 when a package's content differs from its lock file entry ([NU1403](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1403)). A compromised version you accepted in a bump still gets in. **Tested, not adopted** (B39):
+    -   **Cost:** Dependabot updates only the lock file of the project that references the package. It misses the projects that get it transitively, recorded as `CentralTransitive`, so their check fails with NU1004 until a maintainer commits the regenerated lock files (about 20 s, B39). Dependabot then stops rebasing that PR. Fork snapshots, which rename the package IDs, and Dependabot's own restore must run unlocked.
+    -   **What it would add:** little for packages that come only from nuget.org. Package signature verification is on by default at restore with .NET 8 SDKs and later on Linux, and blocks a signed package whose content changed (NU3008). But it installs a package with an untrusted signature as unsigned, without warning, which a lock file's hash would catch ([signed-package verification](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification), [package trust boundaries](https://learn.microsoft.com/en-us/nuget/consume-packages/installing-signed-packages)).
+    -   NuGet's lowest-applicable-version rule already resolves the same versions on nuget.org, which doesn't allow deletions ([dependency resolution](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution)).
 -   **C.** The code of nx itself still runs. Test that nx works without its install scripts.
 -   **D.** Configure git's credentials only in the "Create release and tags" step. A dependency can still change files that the tagging step runs later, such as `node_modules` or git hooks.
 -   **E.** `release` then builds only the packable projects, so test-only packages, such as TUnit and its source generators, never run with `contents: write`. Cost: a second build, and `release` builds projects instead of the solution.
 -   **F.** See [item 6](#6-a-compromised-action-at-a-newer-commit), A.
 
-**Recommendation: B, C, D and F now, G always.** E and A can wait until outside contributors get write access, or until stray tags actually become a problem. Package tampering by a compromised build dependency remains whatever you pick: choosing and reviewing dependencies carefully is the real defense.
+**Recommendation: C, D and F now, G always.** B was tested and not adopted: its recurring manual step outweighs a narrow benefit. E and A can wait until outside contributors get write access, or until stray tags actually become a problem. Package tampering by a compromised build dependency remains whatever you pick: choosing and reviewing dependencies carefully is the real defense.
 
 ## 5. A login failure leaves release tags without packages
 

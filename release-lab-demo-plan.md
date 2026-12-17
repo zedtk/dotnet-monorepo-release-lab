@@ -1013,7 +1013,7 @@ The organization has one member (`GuyLescalier`), and GitHub does not let author
 -   **Open points:**
     -   **Two members:** whether code owner review is also waived when the author is one of several code owners, and whether a team of two blocks an author until the other member approves. The lab's organization has one member.
     -   **The team on a Dependabot PR:** #80 requested only the code owner, not the team. **Answered in B38:** #86, opened after the team rule, requested the team.
-    -   **The audit log page:** whether the organization's audit log page, in the UI, shows the bypass on GitHub Free.
+    -   **The audit log page:** whether the organization's audit log page, in the UI, shows the bypass on GitHub Free. **Answered** (2026-12-17, checked in the UI by the user): yes. Filtered with `action:protected_branch.policy_override`, it lists 3 events on 2026-12-16, actor `GuyLescalier`: "refs/heads/main was updated despite unsatisfied pull request reviews because GuyLescalier is an admin on zedtk/dotnet-monorepo-release-lab". They are the bypass merges of #75, #83 and #85. The page works on GitHub Free, unlike the API (404). The entries name no PR or commit: match them with the rule suites (`result: bypass`).
 
 ### B38. A cooldown on Dependabot updates (behavior 8)
 
@@ -1099,6 +1099,34 @@ Goal: every restore on GitHub Actions uses exactly the packages, and package con
     -   The versions are already reproducible: "The lowest applicable version rule restores the lowest possible version of a package", a rule of NuGet's dependency resolution, and "nuget.org does not allow package deletions".
     -   **On library projects**, the lock file docs say "if your project is a library project that you do not ship or a common code project on which other projects depend, you **should not** check in the lock file … There is no harm in keeping the lock file". These libraries are shipped.
 -   Step 7: `docs/residual-risks.md` item 4 B (tested, not adopted, with the cost and the cited facts) and item 2 B (an agent with a maintainer's token gives the team's approval as that maintainer), behavior 8 ("Not chosen"). Locked mode never reached `CONTRIBUTING.md`, `docs/adopting.md` or the fork guide.
+
+### B40. Security updates only for the packages' runtime dependencies (behavior 8)
+
+Goal: the `nuget` entry for `/`, the runtime dependencies of the published packages (today `Microsoft.Extensions.Logging.Abstractions`, referenced by Project2), gets security updates only. The packages' dependency floors (the `>=` versions in their `.nuspec`) then stay low, and rise only for a vulnerability or by hand. The test folder, `github-actions`, `dotnet-sdk` and `npm` entries keep version updates. Requested by the user on 2026-12-17.
+
+Ask before each merge, each settings change and each real run. Repository settings only: nothing changes at the zedtk organization level without asking.
+
+1. [ ] **Settings**, repository level only: are Dependabot alerts (`gh api repos/zedtk/dotnet-monorepo-release-lab/vulnerability-alerts`, 204 when on) and Dependabot security updates (`gh api repos/zedtk/dotnet-monorepo-release-lab/automated-security-fixes`) on? If not, give the user the `gh api` commands and wait.
+2. [ ] **From GitHub's docs, quoted:**
+    -   which `dependabot.yml` settings apply to security updates: the `commit-message` prefix, `cooldown`, `groups`, `ignore`;
+    -   that `open-pull-requests-limit: 0` stops version updates but not security updates.
+3. [ ] **The analyzers.** The `/` entry also covers `Roslynator.Analyzers` and `Roslynator.Formatting.Analyzers`. They are build-only (`PrivateAssets="All"`) and absent from the `.nuspec`, so they don't raise consumers' floors, but limit 0 would stop their bumps too. Check in the docs whether a second entry can cover the same directory (for example with `allow` lists), then show the options before changing anything (the user's choice).
+4. [ ] A `ci:` PR changing [.github/dependabot.yml](.github/dependabot.yml): `open-pull-requests-limit: 0` on the `nuget` `/` entry, plus step 3's choice, with a comment saying why (floors stay low, and security updates still open PRs). Fix the file's top comment: the cooldown no longer matters for that entry. It touches an owned file: ask, then merge with `--admin`.
+5. [ ] **To observe:** after the merge, the `nuget in /.` update job runs and opens no version PR. Watch for `NU1900` in its log: in B39, Dependabot couldn't reach the test gallery's index through its proxy. Record whether it affects anything.
+6. [ ] **A real security update.** Propose a way first, and wait for the user's choice: a package version with a known advisory, ideally one that changes no published package's `.nuspec`. If the only way changes a published package's dependencies, say so: **no release may run until it is reverted**. Record:
+    -   whether an alert and a PR appear, and how long they take;
+    -   the PR's title and prefix;
+    -   whether the cooldown delayed it;
+    -   whether its check passes.
+
+    Then revert, or merge the fix, as the user decides.
+7. [ ] Docs: [docs/adopting.md](docs/adopting.md) (the choice for runtime dependencies, version updates or security only, with its trade-off: low floors for consumers, but non-security fixes only arrive by hand), [CONTRIBUTING.md](CONTRIBUTING.md) (retitle a security PR to `fix:` when the fix should reach consumers, which patches every package using the dependency), [docs/residual-risks.md](docs/residual-risks.md) (items 4 F and 6 A: what the cooldown covers now), behavior 8, and this entry's results and evidence rows.
+
+**Expected:**
+
+-   Dependabot accepts the new configuration; the `nuget in /.` job succeeds and opens no PR.
+-   An alert, then a security PR within minutes of it, not held back by the cooldown (B38's reading of the docs: version updates only), with the entry's `chore` prefix if `commit-message` applies to security updates. Its check passes and plans no release.
+-   The other entries behave as before.
 
 ## C. Document
 

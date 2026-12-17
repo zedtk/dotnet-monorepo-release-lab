@@ -37,8 +37,8 @@ Setup: [settings](../adopting.md#repository-settings), [rules](../adopting.md#ru
 -   **Leave tag creation open in the ruleset.** If tag creation is restricted, `GITHUB_TOKEN` cannot push tags, and the GitHub Actions app cannot bypass the restriction. A deploy key or App token would need a secret.
 -   The tradeoff is that anyone with write access can create a release tag, which changes the next computed version ([behavior 2](02-no-version-stored-in-files.md)). Making a GitHub App token the only tag creator avoids that risk.
 -   **Immutable releases**: turn them on for production, and off only while experimenting ([behavior 5](05-safe-experiments.md)).
--   **No bypass for two maintainers.** Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. The rule suites then record each bypass merge as `bypass`.
+-   **No bypass for two maintainers.** Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. The rule suites then record each bypass merge as `bypass`, with the PR's commit. The organization's audit log records it too, as `protected_branch.policy_override` with the admin's name, but without the PR or commit: match it with the rule suites. Its page works on GitHub Free; its API needs Enterprise Cloud.
 
 ## Proven here
 
-B18, B19, B25, B26, B28 to B30, B32, B36, B37 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): the policies refused other workflows, forks and IDs outside the glob, rulesets and immutable releases held, only `publish` got a token, and an unpinned action blocked a PR. The team's approval blocked owned-path PRs, and the rule suites recorded a bypass.
+B18, B19, B25, B26, B28 to B30, B32, B36, B37 ([evidence log](../../release-lab-demo-plan.md#evidence-log)): the policies refused other workflows, forks and IDs outside the glob, rulesets and immutable releases held, only `publish` got a token, and an unpinned action blocked a PR. The team's approval blocked owned-path PRs, and the rule suites and the audit log recorded each bypass.

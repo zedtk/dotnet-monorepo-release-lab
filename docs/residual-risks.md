@@ -51,11 +51,12 @@ Options that protect against none of the threats of their item are left out. The
 | Passkeys or security keys, on GitHub and nuget.org | Limits: they resist phishing | Trivial |
 | Organization setting: restrict classic tokens, approve fine-grained ones | Limits: old broad tokens stop working | Trivial |
 | Fine-grained tokens with a short expiry | Limits: a leaked token expires, and reaches less | Trivial |
-| Read the organization's audit log now and then | Detects changes to rulesets and settings | Small, ongoing |
+| Read the organization's audit log now and then | Detects changes to rulesets and settings, and bypass merges | Small, ongoing |
 
 -   **Passkeys:** unlike one-time codes, they can't be phished.
 -   **Token restrictions:** a forgotten classic token with `repo` scope stops working, and new fine-grained tokens need an owner's approval. **Check** how the approval applies to owners, and which of your tools still use classic tokens.
 -   **Fine-grained tokens:** scope each one to the repositories it needs.
+-   **Audit log:** use the organization's page, which works on GitHub Free; its API needs Enterprise Cloud. A bypass merge shows with the filter `action:protected_branch.policy_override`, naming the admin but not the PR or commit: match it with the ruleset's rule suites (B37).
 
 ## 1. Anyone with write access can get a publish key
 

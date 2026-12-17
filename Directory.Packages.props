@@ -7,6 +7,9 @@
         <!-- Runtime dependencies -->
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
 
+        <!-- B40 only: a version with a known advisory (GHSA-8r59-977p-9r4v), to trigger a security update. Removed afterwards. -->
+        <PackageVersion Include="System.Security.Cryptography.Cose" Version="11.0.0" />
+
         <!-- Code Analyzers -->
         <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
         <PackageVersion Include="Roslynator.Formatting.Analyzers" Version="5.1.0" />

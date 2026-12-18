@@ -34,7 +34,7 @@ These settings live outside git, so copying the files doesn't bring them. Set th
 | Environments | none⁵ | [10][b10] |
 | Secrets | none: OIDC and `GITHUB_TOKEN` only | [5][b5] |
 | Policy | set in the feed's UI⁶ | [10][b10] |
-| Dependabot | updates from `.github/dependabot.yml`⁷; alerts on; security updates off | [8][b8] |
+| Dependabot | updates from `.github/dependabot.yml`⁷; alerts and security updates on; automatic dependency submission on | [8][b8] |
 
 1. Squash only is for a new repository. The lab also allows merge commits, to compare them with squash merges: in its repository settings and in its live `main` ruleset. Its settings allow rebase merges too, which the ruleset refuses.
 2. If the ruleset restricted tag creation, the `GITHUB_TOKEN` could no longer push the release tags.
@@ -47,7 +47,11 @@ These settings live outside git, so copying the files doesn't bring them. Set th
 
 7. Dependabot reads the file once it is on the default branch. The `nuget` entries (`/` and each test folder), the `dotnet-sdk` entry and the `npm` entry use `prefix: chore`; the `github-actions` entry uses `prefix: fix`.
 
-    Every entry waits 7 days after a release (`cooldown`). The entry for `/` ignores the test-only packages. The `npm` entry groups `nx` and `@nx/dotnet`, and ignores their majors, which you update by hand.
+    Every entry waits 7 days after a release (`cooldown`), for version updates only. The entry for `/` ignores the test-only packages. The `npm` entry groups `nx` and `@nx/dotnet`, and ignores their majors, which you update by hand.
+
+    **Choose how the packages' runtime dependencies are updated** (the `nuget` entry for `/`): version updates, or security updates only, with `open-pull-requests-limit: 0`, as in the lab. Each version update raises the minimum version your packages require at their next release, so consumers must take it too. Security only keeps those minimums low: they rise only for a vulnerability, or when you bump by hand. The trade-off: fixes that aren't security fixes arrive only when you bump by hand. The analyzers share that entry, so you bump them by hand too.
+
+    Security updates need the alerts, and, with central package management, **automatic dependency submission**. Static analysis reads the `.csproj` files, not `Directory.Packages.props`, so it sees no version. Turn it on under Settings → Advanced Security → Dependency graph: the repository API can't. It runs on every branch push, with a write token ([residual risks](residual-risks.md#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), item 4 H). Each security PR runs for the vulnerable project's folder, where no entry applies: its title has no type, and it ignores the entry's settings ([CONTRIBUTING][contrib], "Dependency updates").
 8. `required_reviewers` in [main.json][rsm] names the team, the paths of [CODEOWNERS][co] and 1 approval. Keep both path lists identical. Code owner review alone waives an author who is the only code owner of the files ([10][b10]).
 
     [main.json][rsm] has no bypass. Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. Each bypass is then an explicit merge, recorded as `bypass` in the ruleset's rule suites.
@@ -66,7 +70,8 @@ echo '{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":[
   | gh api -X PUT $r/actions/permissions/selected-actions --input -
 gh api -X PUT $r/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
 gh api -X PUT $r/vulnerability-alerts
-gh api $r/automated-security-fixes  # security updates: off
+gh api -X PUT $r/automated-security-fixes && gh api $r/automated-security-fixes  # {"enabled":true,...}
+# Automatic dependency submission has no repository API: turn it on in Settings → Advanced Security → Dependency graph.
 gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
 ```
 
@@ -95,9 +100,9 @@ gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
     -   Optional, for forks: [fork-snapshot.yml][fs], [Directory.Build.targets][dbt], [publishing-from-a-fork.md][fork]. These files need no setting in your repository. If you leave them out, remove `CONTRIBUTING.md`'s last section.
     -   [.github/dependabot.yml][dep].
     -   [.github/CODEOWNERS][co], with the same paths as `required_reviewers` in [main.json][rsm].
-    -   [Directory.Build.props][dbp]: `LabTagVersion` reads `LAB_VERSION_<Project>` into `Version` and `PackageReleaseNotes`. `LabBaselineVersion` reads `LAB_BASELINE_<Project>` into package validation ([11][b11]). The file also sets `ContinuousIntegrationBuild` on GitHub Actions.
+    -   [Directory.Build.props][dbp]: `LabTagVersion` reads `LAB_VERSION_<Project>` into `Version` and `PackageReleaseNotes`. `LabBaselineVersion` reads `LAB_BASELINE_<Project>` into package validation ([11][b11]). The file also sets `ContinuousIntegrationBuild` on GitHub Actions, and NuGet Audit: `NuGetAuditMode` `all`, with `NU1900`, `NU1903` and `NU1904` as errors when `LAB_NUGET_AUDIT_ERRORS` is `true`. Only `pr.yml` sets it, on each PR and every Monday on `main`.
     -   `Directory.Packages.props`, and one per test folder for test-only versions ([8][b8]).
-    -   `global.json` pins the exact SDK, with `rollForward: disable`. `nuget.config` maps the prefix to the feed, which package validation restores the baselines from, and every other package to nuget.org.
+    -   `global.json` pins the exact SDK, with `rollForward: disable`. `nuget.config` maps the prefix to the feed, which package validation restores the baselines from, and every other package to nuget.org. It also makes nuget.org the only source of vulnerability data (`auditSources`).
 3. **Copy and adapt [CONTRIBUTING.md][contrib]**: the prefix, solution file, test folder and project names of its examples. Without it, commit messages still decide the versions, but contributors don't know how.
 4. **Replace the lab's values.**
 
@@ -114,13 +119,13 @@ gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
     | `main` | `release.yml` (preid, guard, summaries), `pr.yml` (`branches`), `nx.json` (`defaultBase`), `versions.js` (`origin/main` in `audit`) |
     | Owner and URLs | `Directory.Build.props`: `PackageProjectUrl`, `RepositoryUrl`, `PackageReleaseNotes`, `Authors`, `Copyright`. `package.json`: `name`, `author` |
     | MIT license | `LICENSE`, `PackageLicenseExpression`, `package.json`'s `license`² |
-    | Names, optional | `LAB_VERSION_`, `LAB_BASELINE_`, `LAB_PACKAGE_ID_PREFIX`, `LabTagVersion`, `LabBaselineVersion`³ |
+    | Names, optional | `LAB_VERSION_`, `LAB_BASELINE_`, `LAB_PACKAGE_ID_PREFIX`, `LAB_NUGET_AUDIT_ERRORS`, `LabTagVersion`, `LabBaselineVersion`³ |
 
     1. Drop `NuGet/login`'s `token-service-url` and `audience`, which default to nuget.org.
     2. Keep the lab's copyright and license notice with the parts you copy.
     3. Rename them everywhere at once: in `Directory.Build.*`, the workflows and `versions.js`.
 
-    Give Dependabot a `nuget` entry for `/` that ignores the test-only packages, and one per test folder that `allow`s them. Two entries of the same ecosystem must not cover the same directory ([8][b8]). Remove the lab-only inputs and their steps: `fail-before-push`, `extra-package`, `drop-snupkg`, `wait-before-release`.
+    Give Dependabot a `nuget` entry for `/` that ignores the test-only packages, with `open-pull-requests-limit: 0` for security updates only (footnote 7 of the settings), and one per test folder that `allow`s them. Two entries of the same ecosystem must not cover the same directory ([8][b8]). Remove the lab-only inputs and their steps: `fail-before-push`, `extra-package`, `drop-snupkg`, `wait-before-release`.
 5. **Prepare the projects** as in [Adding a package](../CONTRIBUTING.md#adding-a-package). Reference packages with `ProjectReference`, not `PackageReference` ([4][b4]). Remove every stored version ([2][b2]): `<Version>`, `<VersionPrefix>`, the `<PackageVersion>` property (not the Central Package Management item), any version file. Keep only step 2's environment-based `<Version>`.
 6. **Push to the default branch, then apply the [settings](#repository-settings), except immutable releases and the tag ruleset.** With those two on, no tag can be deleted or moved, and no deleted release can be recreated, so they wait until step 11.
 7. **Go live on nuget.org.** Check that the prefix is reserved, and create the [policy](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) there. Turn on the email notification for published packages in nuget.org's **Account settings**, for every maintainer's account ([NuGet.org security](https://learn.microsoft.com/en-us/dotnet/standard/library-guidance/publish-nuget-package#nugetorg-security)).

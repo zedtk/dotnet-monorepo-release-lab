@@ -2,7 +2,7 @@
 
 This page weighs each [residual risk](adopting.md#residual-risks) left by the protections of [behavior 10](behaviors/10-production-protections.md). It recommends options for a **production repository with two maintainers**, publishing to nuget.org.
 
-**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37), and the cooldown of items 4 F and 6 A (B38). It tested item 4 B, lock files, and did not adopt it (B39). Its other settings match the starting point described here.
+**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37), and the cooldown of items 4 F and 6 A (B38). It tested item 4 B, lock files, and did not adopt it (B39). Since B40, the packages' runtime dependencies get security updates only, with automatic dependency submission turned on (item 4 H), and NuGet Audit fails the PR check on a high or critical advisory. Its other settings match the starting point described here.
 
 ## Summary
 
@@ -176,8 +176,9 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 | C. `npm ci --ignore-scripts` | Limits: install scripts don't run | Low, **if nx still works** |
 | D. `persist-credentials: false`, the token only in the tagging step | Limits: build steps can't read the token | Low. Untested |
 | E. Tests in a separate read-only job | Limits: test packages never get write access | Medium |
-| F. A Dependabot cooldown for `nuget` and `npm` | Limits: most bad versions are pulled first | Trivial |
+| F. A Dependabot cooldown on version updates | Limits: most bad versions are pulled first | Trivial |
 | G. Few build and test dependencies, each bump reviewed | Limits: fewer ways in | Ongoing, small |
+| H. Our own dependency submission, on `main` only, instead of automatic submission | Limits: no write token for the code of any branch | Medium. Not built (B40) |
 
 -   **A.** A `build` job with `contents: read` builds, tests, packs and plans the versions. A `tag` job with `contents: write` uses **only `git` and `gh`, no nx**. This doesn't close package tampering: the package is the build's output, whichever job builds it. `nx release` is itself npm code, so the `tag` job has to rebuild the tagging and changelog without nx.
 -   **B.** `RestorePackagesWithLockFile`, and locked mode in CI, which fails with NU1403 when a package's content differs from its lock file entry ([NU1403](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1403)). A compromised version you accepted in a bump still gets in. **Tested, not adopted** (B39):
@@ -188,8 +189,15 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 -   **D.** Configure git's credentials only in the "Create release and tags" step. A dependency can still change files that the tagging step runs later, such as `node_modules` or git hooks.
 -   **E.** `release` then builds only the packable projects, so test-only packages, such as TUnit and its source generators, never run with `contents: write`. Cost: a second build, and `release` builds projects instead of the solution.
 -   **F.** See [item 6](#6-a-compromised-action-at-a-newer-commit), A.
+-   **H.** Automatic dependency submission (on in the lab since B40) gives Dependabot the versions that central package management hides from static analysis, so that alerts and security updates work. But GitHub's workflow:
+    -   runs on every push to any branch, Dependabot's included, and restores that branch with a `Contents: write` token ("Secret source: Actions"). On a Dependabot branch, `pr.yml` gets `Contents: read`;
+    -   so the branch's own MSBuild files (`Directory.Build.*`, the `.csproj` files) run with a token that can push branches and create a new release tag: the tag ruleset blocks only updates and deletions. The restore doesn't import the restored packages' `build/` files: NuGet evaluates projects for restore with `ExcludeRestorePackageImports=true` (verified in B40);
+    -   isn't bound by the SHA-pinning policy: it runs `actions/setup-dotnet@v6`, a tag;
+    -   is GitHub's to change, and its docs list .NET 8 to 10 only, though SDK 11 worked.
 
-**Recommendation: C, D and F now, G always.** B was tested and not adopted: its recurring manual step outweighs a narrow benefit. E and A can wait until outside contributors get write access, or until stray tags actually become a problem. Package tampering by a compromised build dependency remains whatever you pick: choosing and reviewing dependencies carefully is the real defense.
+    The alternative: a workflow of our own on `push` to `main` only, pinned. A read-only job restores and lists the resolved versions (`dotnet list package --include-transitive --format json`). A second job, with `contents: write`, posts them to the dependency submission API with `gh api`, and runs no repository code, like the `publish` job (B28). Cost: about 60 lines to maintain, and automatic submission turned off.
+
+**Recommendation: C, D and F now, G always.** B was tested and not adopted: its recurring manual step outweighs a narrow benefit. E, A and H can wait until outside contributors get write access, or until stray tags actually become a problem. Package tampering by a compromised build dependency remains whatever you pick: choosing and reviewing dependencies carefully is the real defense.
 
 ## 5. A login failure leaves release tags without packages
 
@@ -234,13 +242,14 @@ The riskiest actions are the ones next to the key: `NuGet/login` and `actions/do
 | C. A short allowed list of actions | Stops a new third-party action without an admin | None |
 | D. Fewer actions in `publish` | Limits: only `NuGet/login` stays next to the key | Low to medium |
 
--   **A.** `cooldown: default-days: 7` on every entry: `github-actions`, `nuget`, `dotnet-sdk` and `npm`. Most compromises are found and removed within days, before the bump is even proposed. All four ecosystems accept it (B38).
+-   **A.** `cooldown: default-days: 7` on every entry. Most compromises are found and removed within days, before the bump is even proposed. It delays version updates only: `github-actions`, `dotnet-sdk`, `npm` and the test folders' `nuget`. All four ecosystems accept it (B38).
     -   Set it explicitly: without it, Dependabot proposed a NuGet version three hours after its release, although its docs give a 3-day default (B38).
+    -   **No cooldown delays a security update.** GitHub's docs say it applies to version updates only, and each NuGet security job runs for the vulnerable project's folder, where no entry's settings apply anyway (B40). The packages' runtime dependencies, under the `nuget` entry for `/`, get security updates only. Dependabot proposes the minimum patched version at once (B40: a PR 3 minutes after the vulnerable version reached `main`), so the review of that PR is the only check on the new version.
 -   **B.** The maintainers team's approval on `.github/` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B) makes the review happen. Check that:
     -   the new SHA matches a release tag of the expected repository, and isn't an impostor commit: a fork's commit, which GitHub also serves through the parent repository;
     -   the release notes and the commit list look normal;
     -   nothing unexpected changed in `dist/`. Compiled code is hard to read.
--   **C.** Already the case: GitHub's actions and `NuGet/login`.
+-   **C.** Already the case: GitHub's actions and `NuGet/login`. GitHub-managed workflows aren't bound by the policy: automatic dependency submission runs `actions/setup-dotnet@v6` by tag (B40, item 4 H).
 -   **D.** For example, download the artifact with `gh run download` instead of `actions/download-artifact`.
 
 **Recommendation: A, B and C now.** D is a nice extra.
@@ -275,4 +284,5 @@ These options are untested, or depend on details to check first:
 -   whether the maintainers team's approval behaves the same with two members: the lab's team has one (item 2, B);
 -   whether nx works with `--ignore-scripts` (item 4, C);
 -   whether `nx release` pushes its tags with credentials set only in its step (item 4, D);
+-   whether a NuGet security job applies an entry's settings, cooldown included, when an entry names its folder (item 6, A; B40 couldn't tell);
 -   how the organization's approval of fine-grained tokens applies to owners.

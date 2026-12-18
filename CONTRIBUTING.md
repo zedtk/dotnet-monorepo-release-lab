@@ -1,10 +1,10 @@
 # Contributing
 
-Each package in `packages/` takes its version from git tags and commit messages; no file holds one. Pull requests are squash-merged, so the PR title becomes the commit on `main`, which decides which packages are released, with which bump.
+Each package in `packages/` takes its version from git tags and commit messages. Nobody edits a version, and no file holds one. Pull requests are squash-merged, so the PR title becomes the commit on `main`. That commit decides which packages are released, and with which bump.
 
 ## Pull request titles
 
-Write the PR title as a [Conventional Commit](https://www.conventionalcommits.org/): `<type>(<scope>): <subject>`. The squash merge puts the title plus ` (#<number>)` on `main`; the messages of the branch's commits never reach it.
+Write the PR title as a [Conventional Commit](https://www.conventionalcommits.org/): `<type>(<scope>): <subject>`. The squash merge puts the title plus ` (#<number>)` on `main`. The messages of the branch's commits never reach `main`.
 
 | Title | Bump of the packages it touches |
 | --- | --- |
@@ -13,21 +13,21 @@ Write the PR title as a [Conventional Commit](https://www.conventionalcommits.or
 | `!` after the type or scope, or a `BREAKING CHANGE:` footer | major |
 | `docs:`, `chore:`, `ci:`, `test:`, `perf:`, `refactor:` | none |
 
-A package takes the highest bump among its commits since its last release, once: three `fix:` commits give one patch. The packages that depend on it are released with it. The PR check shows what merging would release, and warns about a title that is not a Conventional Commit or a scope that is not a package name.
+A package takes the highest bump among its commits since its last release, and only once: three `fix:` commits give one patch. The packages that depend on it are released with it. The pull request check shows what merging the PR would release. It warns when the title is not a Conventional Commit, or when a scope is not a package name.
 
 ## Scopes
 
--   **Use the exact Nx project name as the scope**: the `.csproj` file name, case included, such as `fix(Project1):`. Separate several names with commas: `fix(Project1,Project2):`.
+-   **Use the exact Nx project name as the scope.** It is the `.csproj` file name, case included: `fix(Project1):`. Separate several names with commas: `fix(Project1,Project2):`.
 -   **Without a scope**, every package the change touches takes the full bump, dependents included.
--   **With a scope**, the named packages take the full bump, and the other packages the change touches, dependents included, get a patch.
--   **Any other scope** (`project1`, `core`, `deps`) names no package: every package the change touches gets at most a patch.
+-   **With a scope**, the named packages take the full bump. The other packages that the change touches get a patch, dependents included.
+-   **Any other scope** (`project1`, `core`, `deps`) names no package. Every package that the change touches gets at most a patch.
 
 List the project names with `npx nx show projects`.
 
 ## Breaking changes
 
 -   **Mark a breaking change with `!` in the PR title**: `feat(Project1)!: remove Greeter.Shout`. A `!` on a branch commit is lost in the squash.
--   **Or type a `BREAKING CHANGE:` footer in the commit body when merging**, with a space: `BREAKING-CHANGE:` is ignored ([behavior 3](docs/behaviors/03-commit-messages-decide-the-bump.md)).
+-   **Or type a `BREAKING CHANGE:` footer in the commit body when merging.** Write it with a space. `BREAKING-CHANGE:` is ignored ([behavior 3](docs/behaviors/03-commit-messages-decide-the-bump.md)).
 -   **Mark the change breaking, or keep the API.** A `fix:` or `feat:` that breaks the public API fails the release before any tag, with `CP0002` or another `CP` error.
 
 ## Root files
@@ -38,36 +38,50 @@ Files that belong to no package release nothing, whatever the type: this guide, 
 
 ## Reviews
 
-**A PR that changes the release machinery waits for an approval from the `release-maintainers` team**: the root files above except `.editorconfig`, plus `.github/`, `tools/` and `package.json`. Your own approval doesn't count. Every other PR merges once `check` passes. Dependabot's NuGet security PRs and its GitHub Actions, SDK and npm bumps wait too; its bumps in the test folders don't.
+**A PR that changes the release machinery waits for an approval from the `release-maintainers` team.** The release machinery is the root files above, except `.editorconfig`, plus `.github/`, `tools/` and `package.json`. Your own approval doesn't count.
+
+Every other PR merges once `check` passes. Dependabot's NuGet security PRs wait for the team too, and so do its GitHub Actions, SDK and npm bumps. Its bumps in the test folders don't wait.
 
 ## Reverts
 
--   **Revert a released change with `fix(<Project>): revert <subject>`**, saying why in the body, without "This reverts commit". Consumers then get a new version without the change.
--   **Use `git revert`'s default message only for a change not released yet.** Its `revert` type gives no bump, but the reverted commit still counts: an unreleased `fix` and its `git revert` still give a patch.
+-   **Revert a released change with `fix(<Project>): revert <subject>`.** Say why in the body, without "This reverts commit". Consumers then get a new version without the change.
+-   **Use `git revert`'s default message only for a change not released yet.** Its `revert` type gives no bump. But the reverted commit still counts: an unreleased `fix` and its `git revert` still give a patch.
 
 ## Dependency updates
 
--   **Keep Dependabot's titles on version bumps**: `chore: Bump <package> from <old> to <new>` for NuGet test packages, the SDK and npm, and `fix(deps):` for GitHub Actions. They release nothing: the new version ships with the next release, and `.github/` belongs to no package. A `fix:` npm bump would patch every package, since `package-lock.json` counts for all of them.
+-   **Keep the titles of Dependabot's version bumps.** The NuGet test packages, the SDK and npm get `chore: Bump <package> from <old> to <new>`. They release nothing, and the new version ships with the next release.
+-   **GitHub Actions bumps get `fix(deps):`, and still release nothing**, because `.github/` belongs to no package. Merge them with their title unchanged.
+-   **Merge npm bumps as `chore:`.** `package-lock.json` counts for every package, so a `fix:` npm bump would patch them all.
 -   **`nx` and `@nx/dotnet` come in one PR.** Update a new Nx major by hand, after reading its migration notes.
--   **Keep test-only package versions in the test folder's `Directory.Packages.props`**, such as `packages/project1/test/Directory.Packages.props`, so their updates release nothing.
--   **The packages' runtime dependencies get only security PRs**, so the versions the packages require stay low. Bump a runtime dependency, or an analyzer, by hand in a `chore:` PR.
--   **Retitle every security PR**, which Dependabot titles `Bump <package> from <old> to <new>`, with no type: `chore:` ships it with the next release, `fix:` ships it now. A `fix:` that changes `Directory.Packages.props`, a root file, patches every package; one that changes a single project's `.csproj` patches that package and its dependents. A scope narrows neither.
--   **Before merging a security PR, check its effect on the `.nuspec`.** For a vulnerable transitive package, Dependabot may add a direct `PackageReference` to a published package, a new dependency for its consumers. Prefer the PR that updates the parent package; Dependabot closes the other once the alert is fixed. To compare, run `dotnet pack packages/<project>/src -c Release -o out` on `main` and on the PR's branch, and read the `.nuspec` in each `.nupkg`.
--   **The PR check fails on a high or critical advisory** (`NU1903`, `NU1904`), or when it can't download the vulnerability data (`NU1900`), and runs every Monday on `main` too. Update the package, or merge Dependabot's security PR.
--   **Don't comment `@dependabot recreate` on a PR whose title you edited**: it rebuilds the PR within minutes and overwrites the title. `@dependabot rebase` may go unanswered, and does nothing on a PR already up to date.
+-   **Keep test-only package versions in the test folder's `Directory.Packages.props`**, such as `packages/project1/test/Directory.Packages.props`. Their updates then release nothing.
+-   **The packages' runtime dependencies get only security PRs.** So the versions that the packages require stay low. Bump a runtime dependency, or an analyzer, by hand, in a `chore:` PR.
+-   **Retitle every security PR.** Dependabot titles them `Bump <package> from <old> to <new>`, with no type. Retitle it `chore:` to ship it with the next release, or `fix:` to ship it now.
+    -   A `fix:` that changes `Directory.Packages.props`, a root file, patches every package.
+    -   A `fix:` that changes a single project's `.csproj` patches that package and its dependents.
+    -   A scope doesn't narrow either case.
+-   **Before merging a security PR, check its effect on the `.nuspec`.** For a vulnerable transitive package, Dependabot may add a direct `PackageReference` to a published package. That adds a dependency for the package's consumers. Prefer the PR that updates the parent package. Dependabot closes the other PR once the alert is fixed.
+
+    To compare, pack the package on `main` and on the PR's branch. Then read the `.nuspec` inside each `.nupkg`:
+
+    ```bash
+    dotnet pack packages/<project>/src -c Release -o out
+    ```
+
+-   **The PR check fails on a package with a high or critical advisory** (`NU1903`, `NU1904`). It also fails when it can't download the vulnerability data (`NU1900`). It runs every Monday on `main` too. Update the package, or merge Dependabot's security PR.
+-   **Don't comment `@dependabot recreate` on a PR whose title you edited.** It rebuilds the PR within minutes, and overwrites your title. `@dependabot rebase` may go unanswered. It does nothing on a PR that is already up to date.
 
 ## Adding a package
 
-1. **Name the Nx project like its `.csproj` file**: `Project5` for `Project5.csproj`. Release tags use the Nx name and the build reads the version by the file name, so a mismatch gives the wrong version. Check the [project list](#scopes).
-2. **Use the package ID `ZeDTK.ReleaseLab.<Project>`, and keep the `.snupkg`.** `Directory.Build.props` sets `IncludeSymbols` and `SymbolPackageFormat=snupkg` for every project; without a `.snupkg`, the release fails before any tag.
-3. **Add the project to `DotnetMonorepoReleaseLab.sln`**, which the workflows build. `dotnet sln add` can report success and leave the file unchanged: check `dotnet sln list`, and edit the `.sln` by hand if needed.
-4. **Open the pull request**, such as `feat(Project5): add Project5`. Its check computes 1.0.0 for the new package, plans no release, and its summary gives the commands below. **Right after merging, push the baseline tag** on the package's first commit. Check that commit first: the tag cannot be moved or deleted. Until it exists, every release run fails, naming the tag and the commit ([behavior 6](docs/behaviors/06-adding-a-package.md)).
+1. **Name the Nx project like its `.csproj` file**: `Project5` for `Project5.csproj`. Release tags use the Nx name, and the build reads the version from a variable named after the file. A mismatch gives the wrong version. Check the [project list](#scopes).
+2. **Use the package ID `ZeDTK.ReleaseLab.<Project>`, and keep the `.snupkg`.** `Directory.Build.props` sets `IncludeSymbols` and `SymbolPackageFormat=snupkg` for every project. Without a `.snupkg`, the release fails before any tag.
+3. **Add the project to `DotnetMonorepoReleaseLab.sln`**, which the workflows build. `dotnet sln add` can report success and leave the file unchanged. Check the list with `dotnet sln list`, and edit the `.sln` by hand if needed.
+4. **Open the pull request**, such as `feat(Project5): add Project5`. Its check computes 1.0.0 for the new package, and plans no release. Its summary gives the commands below. **Right after merging, push the baseline tag** on the package's first commit. Check that commit first: the tag cannot be moved or deleted. Until the tag exists, every release run fails, and names the tag and the commit ([behavior 6](docs/behaviors/06-adding-a-package.md)).
 
     ```bash
     git fetch origin && git tag -a Project5@v1.0.0 -m "Baseline 1.0.0" "$(git rev-list --reverse origin/main -- packages/project5/src | head -n 1)" && git push origin Project5@v1.0.0
     ```
 
-5. **Publish the baseline with a publish-only run**, which needs write access. Until the new package's next release, any dependent released meanwhile requires 1.0.0, so consumers need it on the feed. The package's next release is validated against it.
+5. **Publish the baseline with a publish-only run.** This needs write access. Until the new package's next release, any dependent released meanwhile requires 1.0.0. So consumers need 1.0.0 on the feed. The package's next release is validated against it.
 
     ```bash
     gh workflow run release.yml -f dry-run=false -f publish-tags="Project5@v1.0.0"

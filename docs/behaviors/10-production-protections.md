@@ -21,8 +21,8 @@ Setup: [settings](../adopting.md#repository-settings), [rules](../adopting.md#ru
 -   A workflow breaking either rule fails at startup, with no job. Only the run page says why, in one message for both rules. For `pr.yml`, the required check never reports: the PR stays blocked. Dependabot's `github/dependabot-action@main` job is not blocked.
 -   **Rulesets.** The ruleset on `main` requires a PR and a passing `check` on an up-to-date branch, and refuses force pushes and deletion. Nx's push leaves `main` untouched, so that ruleset never blocks a release.
 -   The tag ruleset refuses updating or deleting a release tag.
--   **The release machinery waits for the maintainers team.** The `main` ruleset's `required_reviewers` gives the paths of `CODEOWNERS`, with 1 approval from `release-maintainers`, and 0 approvals elsewhere. An author's own approval doesn't count.
--   Code owner review alone isn't enough: GitHub waives it when the author is the only code owner of the changed files.
+-   **The release machinery waits for the maintainers team.** The `main` ruleset's `required_reviewers` lists the paths of the release machinery, with 1 approval from `release-maintainers`, and 0 approvals elsewhere. An author's own approval doesn't count.
+-   Code owner review isn't used: GitHub waives it when the author is the only code owner of the changed files. The team rule requests the team by itself, so there is no `CODEOWNERS` file.
 -   **Immutable releases.** Releases created while immutable releases are on have `immutable: true`. Older releases stay mutable. With the tag ruleset, a version cannot be retagged or replayed. Recover with a publish-only run, which writes no ref, or the next version.
 -   `gh release delete` can still delete an immutable release, as only its tag is protected, and that release can never be recreated. So validation runs before tagging ([behavior 11](11-package-quality.md)).
 -   **The branch guard blocks mistakes, not misuse.** The step "Check the pre-release id against the branch" fails when `main` would release a beta, or when another branch would release a stable version. An edited workflow can skip that step.

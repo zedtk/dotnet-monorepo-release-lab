@@ -109,9 +109,9 @@ The most dangerous changes are the ones that change _what gets built or how it g
 | E. Habits: beta first, package validation, tests | None | Limits: problems show up early | None |
 
 -   **A.** An admin bypass still gets through. Every typo fix waits for the other maintainer, and Dependabot PRs pile up.
--   **B.** The `main` ruleset's `required_reviewers` names a team with both maintainers, the paths of the release machinery and 1 approval. `CODEOWNERS` lists the same paths.
+-   **B.** The `main` ruleset's `required_reviewers` names a team with both maintainers, the paths of the release machinery and 1 approval. It requests the team by itself: no `CODEOWNERS` file is needed.
     -   One account can no longer change the workflow or the build alone, but can still merge malicious package code. Only PRs touching those paths wait. An author's own approval doesn't count, so the other maintainer approves.
-    -   Code owner review alone isn't enough: GitHub waives it when the author is the only code owner of the changed files (B37).
+    -   Code owner review isn't enough instead: GitHub waives it when the author is the only code owner of the changed files (B37).
     -   **Untested with two members**: the lab's team has one.
     -   An agent that uses a maintainer's `gh` token can give that approval, and GitHub records it as the maintainer's. The control then rests on the agent asking first ([AGENTS.md](../AGENTS.md)).
 -   **C.** The reviewer reads the diff since the last tag: one approval per release, not per PR.

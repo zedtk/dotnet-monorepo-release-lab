@@ -1014,6 +1014,7 @@ The organization has one member (`GuyLescalier`), and GitHub does not let author
     -   **Two members:** whether code owner review is also waived when the author is one of several code owners, and whether a team of two blocks an author until the other member approves. The lab's organization has one member.
     -   **The team on a Dependabot PR:** #80 requested only the code owner, not the team. **Answered in B38:** #86, opened after the team rule, requested the team.
     -   **The audit log page:** whether the organization's audit log page, in the UI, shows the bypass on GitHub Free. **Answered** (2026-12-17, checked in the UI by the user): yes. Filtered with `action:protected_branch.policy_override`, it lists 3 events on 2026-12-16, actor `GuyLescalier`: "refs/heads/main was updated despite unsatisfied pull request reviews because GuyLescalier is an admin on zedtk/dotnet-monorepo-release-lab". They are the bypass merges of #75, #83 and #85. The page works on GitHub Free, unlike the API (404). The entries name no PR or commit: match them with the rule suites (`result: bypass`).
+-   **2026-12-18, `CODEOWNERS` dropped** (the user's choice): `required_reviewers` requests the team by itself (#86), so the owned paths are listed once, in `main.json`'s `file_patterns`. `.github/CODEOWNERS` was removed, and `require_code_owner_review` set to `false` (a required field of the REST schema) in `main.json` and in the live ruleset, whose admin bypass stays.
 
 ### B38. A cooldown on Dependabot updates (behavior 8)
 

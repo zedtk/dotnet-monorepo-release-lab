@@ -52,7 +52,7 @@ These settings live outside git, so copying the files doesn't bring them. Set th
     **Choose how the packages' runtime dependencies are updated** (the `nuget` entry for `/`): version updates, or security updates only, with `open-pull-requests-limit: 0`, as in the lab. Each version update raises the minimum version your packages require at their next release, so consumers must take it too. Security only keeps those minimums low: they rise only for a vulnerability, or when you bump by hand. The trade-off: fixes that aren't security fixes arrive only when you bump by hand. The analyzers share that entry, so you bump them by hand too.
 
     Security updates need the alerts, and, with central package management, **automatic dependency submission**. Static analysis reads the `.csproj` files, not `Directory.Packages.props`, so it sees no version. Turn it on under Settings → Advanced Security → Dependency graph: the repository API can't. It runs on every branch push, with a write token ([residual risks](residual-risks.md#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), item 4 H). Each security PR runs for the vulnerable project's folder, where no entry applies: its title has no type, and it ignores the entry's settings ([CONTRIBUTING][contrib], "Dependency updates").
-8. `required_reviewers` in [main.json][rsm] names the team, the paths of [CODEOWNERS][co] and 1 approval. Keep both path lists identical. Code owner review alone waives an author who is the only code owner of the files ([10][b10]).
+8. `required_reviewers` in [main.json][rsm] names the team, the paths of the release machinery (its `file_patterns`, the only list of them) and 1 approval. It requests the team by itself, so the lab has no `CODEOWNERS` file. Code owner review alone would waive an author who is the only code owner of the files ([10][b10]).
 
     [main.json][rsm] has no bypass. Add one only with a single maintainer, as in the lab, or one often unavailable: the admin role, in "pull requests only" mode. Each bypass is then an explicit merge, recorded as `bypass` in the ruleset's rule suites.
 
@@ -99,7 +99,6 @@ gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
     -   Keep `contents: write` on `release`, which pushes the tags and creates the GitHub releases. Keep the step "Configure git identity" too: annotated tags need an author, and the runner has none.
     -   Optional, for forks: [fork-snapshot.yml][fs], [Directory.Build.targets][dbt], [publishing-from-a-fork.md][fork]. These files need no setting in your repository. If you leave them out, remove `CONTRIBUTING.md`'s last section.
     -   [.github/dependabot.yml][dep].
-    -   [.github/CODEOWNERS][co], with the same paths as `required_reviewers` in [main.json][rsm].
     -   [Directory.Build.props][dbp]: `LabTagVersion` reads `LAB_VERSION_<Project>` into `Version` and `PackageReleaseNotes`. `LabBaselineVersion` reads `LAB_BASELINE_<Project>` into package validation ([11][b11]). The file also sets `ContinuousIntegrationBuild` on GitHub Actions, and NuGet Audit: `NuGetAuditMode` `all`, with `NU1900`, `NU1903` and `NU1904` as errors when `LAB_NUGET_AUDIT_ERRORS` is `true`. Only `pr.yml` sets it, on each PR and every Monday on `main`.
     -   `Directory.Packages.props`, and one per test folder for test-only versions ([8][b8]).
     -   `global.json` pins the exact SDK, with `rollForward: disable`. `nuget.config` maps the prefix to the feed, which package validation restores the baselines from, and every other package to nuget.org. It also makes nuget.org the only source of vulnerability data (`auditSources`).
@@ -113,7 +112,7 @@ gh api $r/environments; gh api $r/actions/secrets  # total_count: 0 for both
     | `zedtk/dotnet-monorepo-release-lab` | the two job `if:` of `fork-snapshot.yml`, so its jobs never run here |
     | The feed | `NUGET_SOURCE` in `release.yml` and `feed-audit.yml`, and `nuget.config`: `https://api.nuget.org/v3/index.json`¹ |
     | The policy user | `user:` of `NuGet/login` in `release.yml` |
-    | The team | its id, `21213236`, in `tools/rulesets/main.json` (`required_reviewers`); `@GuyLescalier` in `.github/CODEOWNERS`: your maintainers, or `@<org>/<team>` |
+    | The team | its id, `21213236`, in `tools/rulesets/main.json` (`required_reviewers`); its members: your maintainers |
     | Project globs | `release.projects` (`packages/**`, `!**/*.Tests`) in `nx.json`; `git ls-files "packages/**/<Project>.csproj"` in `release.yml` (twice), `fork-snapshot.yml`, `versions.js` (`packageId`) |
     | `DotnetMonorepoReleaseLab.sln` | `release.yml`, `pr.yml`, `fork-snapshot.yml`, `CONTRIBUTING.md` |
     | `main` | `release.yml` (preid, guard, summaries), `pr.yml` (`branches`), `nx.json` (`defaultBase`), `versions.js` (`origin/main` in `audit`) |
@@ -211,7 +210,7 @@ Each rule links to the behavior that explains it.
 -   **Never delete a GitHub release**: an immutable one can never be recreated ([10][b10]).
 -   **Release stable versions only from `main`**. The workflow releases betas from every other branch ([12][b12]).
 -   **Keep the policy restricted** to `release.yml` and the prefix glob ([10][b10]).
--   **Keep the paths of `CODEOWNERS` and the `required_reviewers` patterns of `main.json` identical** ([10][b10]).
+-   **List the release machinery's paths only in the `required_reviewers` patterns of `main.json`**, and apply it to the live ruleset after each change ([10][b10]).
 -   **Pin every action, in every workflow, to a full SHA with its version as a comment** (`@<sha> # v7.0.1`) ([10][b10]).
 -   **Have an admin allow a new third-party action** (`owner/repo@*`) before a PR uses it ([10][b10]).
 -   **Let only a minimal job request the publish key**: a job that runs no repository code ([10][b10]).
@@ -257,7 +256,6 @@ These risks remain despite the protections of [behavior 10][b10]. The table says
 [fa]: ../.github/workflows/feed-audit.yml
 [fs]: ../.github/workflows/fork-snapshot.yml
 [dep]: ../.github/dependabot.yml
-[co]: ../.github/CODEOWNERS
 [dbp]: ../Directory.Build.props
 [dbt]: ../Directory.Build.targets
 [b1]: behaviors/01-independent-versions.md

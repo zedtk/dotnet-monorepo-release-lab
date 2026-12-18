@@ -550,7 +550,7 @@ No package is pushed in this experiment.
 **Results** (2026-12-03 and 2026-12-08):
 
 -   Step 2 ([47168958385](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47168958385)): **verified**, refused: `Token exchange failed (HTTP 401) at https://int.nugettest.org/api/v2/token. ... Workflow mismatch for policy 'dotnet-monorepo-release-lab': expected 'release.yml', actual 'policy-check.yml'`.
--   Step 3 (2026-12-08, on the user's go-ahead): fork `GuyLescalier/dotnet-monorepo-release-lab`, Actions enabled by API, `policy-check.yml` added to the fork only, run [48035171184](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48035171184) in the fork: refused, `Token exchange failed (HTTP 401) ... No matching trust policy owned by user 'GuyLescalier' was found`. The CLI token lacks `delete_repo`, so the fork was not deleted: its Actions were disabled, and it is left for the owner to delete.
+-   Step 3 (2026-12-08, on the user's go-ahead): fork `GuyLescalier/dotnet-monorepo-release-lab`, Actions enabled by API, `policy-check.yml` added to the fork only, run 48035171184 in the fork (run no longer available: it ran in the first fork, since deleted): refused, `Token exchange failed (HTTP 401) ... No matching trust policy owned by user 'GuyLescalier' was found`. The CLI token lacks `delete_repo`, so the fork was not deleted: its Actions were disabled, and it is left for the owner to delete.
 -   Step 4: removed in `6d0116f`.
 
 ### B19. Production protections (behavior 10), run last
@@ -1015,6 +1015,7 @@ The organization has one member (`GuyLescalier`), and GitHub does not let author
     -   **The team on a Dependabot PR:** #80 requested only the code owner, not the team. **Answered in B38:** #86, opened after the team rule, requested the team.
     -   **The audit log page:** whether the organization's audit log page, in the UI, shows the bypass on GitHub Free. **Answered** (2026-12-17, checked in the UI by the user): yes. Filtered with `action:protected_branch.policy_override`, it lists 3 events on 2026-12-16, actor `GuyLescalier`: "refs/heads/main was updated despite unsatisfied pull request reviews because GuyLescalier is an admin on zedtk/dotnet-monorepo-release-lab". They are the bypass merges of #75, #83 and #85. The page works on GitHub Free, unlike the API (404). The entries name no PR or commit: match them with the rule suites (`result: bypass`).
 -   **2026-12-18, `CODEOWNERS` dropped** (the user's choice): `required_reviewers` requests the team by itself (#86), so the owned paths are listed once, in `main.json`'s `file_patterns`. `.github/CODEOWNERS` was removed, and `require_code_owner_review` set to `false` (a required field of the REST schema) in `main.json` and in the live ruleset, whose admin bypass stays.
+    -   **Verified the same day** with a throwaway PR, #115, adding a comment to `.github/workflows/feed-audit.yml` (closed unmerged, branch deleted). Once its check passed ([50356749714](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50356749714)), GraphQL gave `mergeStateStatus: BLOCKED`, `reviewDecision: null`, and `release-maintainers` as the only requested reviewer. `gh pr merge 115 --squash` was refused. So `required_reviewers` still blocks an owned path, and requests the team, without `CODEOWNERS`.
 
 ### B38. A cooldown on Dependabot updates (behavior 8)
 
@@ -1185,11 +1186,13 @@ Ask before each merge, each settings change and each real run. Repository settin
     -   B3: root files
 -   [x] Make the README enough to reproduce the setup without this plan (2026-12-11): "Repository settings" (every setting outside git, with its command or UI path, the value and the experiment), "Applying to another repository" (ordered steps and the values to replace), "Residual risks" (B26 to B30, and what would close each), and a pass over the whole README for stale wording.
 
-**Pending**, for the coming trim pass of the guides:
+**Pending**, for the coming trim pass of the guides (done 2026-12-18, #110 to #114):
 
--   [ ] [docs/residual-risks.md](docs/residual-risks.md): `npx nx@latest configure-ai-agents`, as Nx Console's task runs it, bypasses the pinned Nx version (`package.json`, `package-lock.json`) and the Dependabot cooldown. It writes agent instructions (`.github/skills`, the nx section of `AGENTS.md`) that local agents read before any review. Seen on 2026-12-17: Nx 24.1.1, from `nx@latest`, rewrote `.github/skills/monitor-ci/scripts/ci-state-update.mjs` with upstream `nrwl/nx-ai-agents-config` `9ed3e72` (#148), committed through #107. `AGENTS.md` now forbids running it, or accepting Nx Console's prompt (2026-12-18, the user).
+-   [x] [docs/residual-risks.md](docs/residual-risks.md), item 4 G (#114): `npx nx@latest configure-ai-agents`, as Nx Console's task runs it, bypasses the pinned Nx version (`package.json`, `package-lock.json`) and the Dependabot cooldown. It writes agent instructions (`.github/skills`, the nx section of `AGENTS.md`) that local agents read before any review. Seen on 2026-12-17: Nx 24.1.1, from `nx@latest`, rewrote `.github/skills/monitor-ci/scripts/ci-state-update.mjs` with upstream `nrwl/nx-ai-agents-config` `9ed3e72` (#148), committed through #107. `AGENTS.md` now forbids running it, or accepting Nx Console's prompt (2026-12-18, the user).
 
 ## Evidence log
+
+Run links stop working when their repository is deleted. Their logs and artifacts expire after the retention period (90 days here). A run in a fork links to the fork, not to this repository.
 
 | Experiment         | Workflow run | Tags created | Packages pushed | `.nuspec` dependency of Project2 | Matches expectation? |
 | ------------------ | ------------ | ------------ | --------------- | -------------------------------- | -------------------- |
@@ -1238,7 +1241,7 @@ Ask before each merge, each settings change and each real run. Repository settin
 | B17 (`main` moved) | [47167768873](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47167768873) (`wait-before-release=120`) | none | none | n/a | yes: atomic push rejected |
 | B17 (new run) | [47168338638](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47168338638) | `Project1@v7.1.9`, `Project2@v1.3.5`, `Project3@v1.0.17`, `Project4@v1.0.16` | all four | `ZeDTK.ReleaseLab.Project1` 7.1.9 | yes |
 | B18 (other workflow) | [47168958385](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47168958385) (`policy-check.yml`) | none | none | n/a | yes: HTTP 401, workflow mismatch |
-| B18 (fork) | [48035171184](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48035171184) (in the fork) | none | none | n/a | yes: HTTP 401, no matching policy |
+| B18 (fork) | 48035171184 (in the first fork, since deleted: run no longer available) | none | none | n/a | yes: HTTP 401, no matching policy |
 | B19 | [48036660013](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48036660013) (tag creation restricted), [48037064032](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48037064032) (without it) | first none (GH013), then `Project1@v8.2.3`, `Project2@v1.4.3`, `Project3@v1.1.3`, `Project4@v1.1.3` (immutable) | all four (second run) | `ZeDTK.ReleaseLab.Project1` 8.2.3 | observed: no bypass for `GITHUB_TOKEN`; release deletion not blocked |
 | B19 (retry) | [48037478144](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/48037478144) (publish-only) | none | none: all skipped as duplicates | n/a | yes |
 | B20 (new method) | [47169452969](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/47169452969) | `Project1@v7.2.0`, `Project2@v1.3.6`, `Project3@v1.0.18`, `Project4@v1.0.17` | all four, validated | `ZeDTK.ReleaseLab.Project1` 7.2.0 | yes |
@@ -1298,6 +1301,7 @@ Ask before each merge, each settings change and each real run. Repository settin
 | B37 (team as required reviewers) | [49836655126](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49836655126) (PR check, #77) | none | none | n/a | yes: BLOCKED, team requested |
 | B37 (bypass merge) | none (rule suite 5873021576, #75) | none | none | n/a | yes: `bypass` recorded |
 | B37 (approval) | [49839852854](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49839852854) (PR check, #80) | none | none | n/a | yes: approval counted, merged without a bypass |
+| B37 (owned path without `CODEOWNERS`) | [50356749714](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50356749714) (PR check, #115) | none | none | n/a | yes: BLOCKED, only `release-maintainers` requested |
 | B38 (cooldown and npm entry) | [49849891541](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49849891541) (PR check, #85) | none | none | n/a | yes: linted, team requested |
 | B38 (update jobs after the merge) | [49850679628](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49850679628) (`npm_and_yarn in /.`, one of five) | none | none | n/a | yes: all five succeeded |
 | B38 (cooldown on TUnit) | [49850675402](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/49850675402) (`nuget in /packages/project1/test`) | none | none | n/a | yes: every version younger than 7 days skipped |

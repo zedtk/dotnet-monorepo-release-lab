@@ -3,6 +3,7 @@
 - PRs touching an owned path (`.github/CODEOWNERS`, the same list as `required_reviewers` in `tools/rulesets/main.json`) stay BLOCKED until a `release-maintainers` approval. For the user's own PRs: ask, then `gh pr merge --squash --admin`. For Dependabot PRs: ask, then approve via the API and merge without the bypass.
 - Keep the paths of `.github/CODEOWNERS` and the `file_patterns` of `tools/rulesets/main.json` identical.
 - Dependabot security PRs have untyped titles and no dependabot.yml settings: follow CONTRIBUTING.md, "Dependency updates" (retitle, check the .nuspec, prefer the parent package's PR).
+- Agent files (.github/skills, the nx section of AGENTS.md) change only through a reviewed PR. Don't run `nx configure-ai-agents`, and don't accept Nx Console's prompt to update them.
 
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->

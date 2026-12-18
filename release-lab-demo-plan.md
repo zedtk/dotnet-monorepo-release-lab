@@ -1184,6 +1184,10 @@ Ask before each merge, each settings change and each real run. Repository settin
     -   B3: root files
 -   [x] Make the README enough to reproduce the setup without this plan (2026-12-11): "Repository settings" (every setting outside git, with its command or UI path, the value and the experiment), "Applying to another repository" (ordered steps and the values to replace), "Residual risks" (B26 to B30, and what would close each), and a pass over the whole README for stale wording.
 
+**Pending**, for the coming trim pass of the guides:
+
+-   [ ] [docs/residual-risks.md](docs/residual-risks.md): `npx nx@latest configure-ai-agents`, as Nx Console's task runs it, bypasses the pinned Nx version (`package.json`, `package-lock.json`) and the Dependabot cooldown. It writes agent instructions (`.github/skills`, the nx section of `AGENTS.md`) that local agents read before any review. Seen on 2026-12-17: Nx 24.1.1, from `nx@latest`, rewrote `.github/skills/monitor-ci/scripts/ci-state-update.mjs` with upstream `nrwl/nx-ai-agents-config` `9ed3e72` (#148), committed through #107. `AGENTS.md` now forbids running it, or accepting Nx Console's prompt (2026-12-18, the user).
+
 ## Evidence log
 
 | Experiment         | Workflow run | Tags created | Packages pushed | `.nuspec` dependency of Project2 | Matches expectation? |

@@ -48,7 +48,7 @@ npx nx show projects --affected --files=<file>
 
 **A PR that changes the release machinery waits for an approval from the `release-maintainers` team**: `.github/`, `tools/`, `nx.json`, `package.json`, `package-lock.json`, and the root `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json` and `nuget.config`. Your own approval doesn't count.
 
-Every other PR merges once `check` passes. Dependabot's NuGet bumps for `/`, its GitHub Actions, SDK and npm bumps wait too; its bumps in the test folders don't.
+Every other PR merges once `check` passes. Dependabot's NuGet security PRs, its GitHub Actions, SDK and npm bumps wait too; its bumps in the test folders don't.
 
 ## Reverts
 
@@ -57,8 +57,16 @@ Every other PR merges once `check` passes. Dependabot's NuGet bumps for `/`, its
 
 ## Dependency updates
 
--   **Merge dependency bumps as `chore:`.** They release nothing, and the new version ships with the next release. Keep Dependabot's NuGet titles, `chore: Bump <package> from <old> to <new>`.
--   **Retitle to `fix: bump <package> to <version>` when consumers need it now**, as for a security fix. That title patches every package: `Directory.Packages.props` counts for every package, and a scope doesn't narrow it.
+-   **Merge dependency bumps as `chore:`.** They release nothing, and the new version ships with the next release. Keep the titles of Dependabot's version PRs, such as `chore: Bump <package> from <old> to <new>`.
+-   **The packages' runtime dependencies get no version PRs, only security PRs**, so the versions the packages require stay low. Bump a runtime dependency, or an analyzer, by hand, in a `chore:` PR.
+-   **Retitle every security PR.** Dependabot titles them `Bump <package> from <old> to <new>`, with no type. Retitle it `chore:` to ship it with the next release, or `fix:` to ship it now. A `fix:` that changes `Directory.Packages.props`, a root file, patches every package; one that changes a single project's `.csproj` patches that package and its dependents. A scope doesn't narrow either.
+-   **Before merging a security PR, check its effect on the `.nuspec`.** For a vulnerable transitive package, Dependabot may add a direct `PackageReference` to a published package, which adds a dependency for its consumers. Prefer the PR that updates the parent package: Dependabot closes the other once the alert is fixed. To compare, pack the package on `main` and on the PR's branch, and read the `.nuspec` inside each `.nupkg`:
+
+    ```bash
+    dotnet pack packages/<project>/src -c Release -o out
+    ```
+
+-   **The PR check fails on a package with a high or critical advisory** (`NU1903`, `NU1904`), or when it can't download the vulnerability data (`NU1900`). It also runs every Monday on `main`. Update the package, or merge Dependabot's security PR.
 -   **Do not comment `@dependabot recreate` on a PR whose title you edited.** Dependabot then rebuilds the PR and overwrites your title. `@dependabot rebase` does nothing on a PR already up to date.
 -   **Keep test-only package versions in the test folder's `Directory.Packages.props`**, such as `packages/project1/test/Directory.Packages.props`. Their updates then release nothing.
 -   **GitHub Actions bumps release nothing**, although Dependabot titles them `fix(deps):`. `.github/` belongs to no package, so merge them with their title unchanged.

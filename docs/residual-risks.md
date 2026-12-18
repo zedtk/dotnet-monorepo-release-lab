@@ -2,7 +2,7 @@
 
 This page weighs each [residual risk](adopting.md#residual-risks) left by the protections of [behavior 10](behaviors/10-production-protections.md). It recommends options for a **production repository with two maintainers**, publishing to nuget.org.
 
-**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy: a decision recorded in B26 of the [demo plan](../release-lab-demo-plan.md). It has adopted item 2 B (B37), and the cooldown of items 4 F and 6 A (B38). It tested item 4 B, lock files, and did not adopt it (B39). Since B40, the packages' runtime dependencies get security updates only, with automatic dependency submission turned on (item 4 H), and NuGet Audit fails the PR check on a high or critical advisory. Its other settings match the starting point described here.
+**The lab chose differently for item 1**: it publishes betas from any branch, with no environment and a single policy. It has adopted items 2 B, 4 F, 4 H's automatic submission and 6 A, and tested 4 B without adopting it. The [demo plan](../release-lab-demo-plan.md) records each decision.
 
 ## Summary
 
@@ -16,12 +16,6 @@ This page weighs each [residual risk](adopting.md#residual-risks) left by the pr
 | 5 | [Tags without packages](#5-a-login-failure-leaves-release-tags-without-packages) | Honest mistakes | Keep the runbook; a beta after a policy change; check the policy's status | None |
 | 6 | [Compromised action](#6-a-compromised-action-at-a-newer-commit) | Supply chain | Dependabot cooldown + quick bump review, enforced by item 2 B | Trivial |
 | 7 | [Version can't be withdrawn](#7-a-pushed-version-cannot-be-withdrawn) | All three | Write the runbook: unlist, deprecate, advisory, support, next version | Trivial |
-
-By threat:
-
--   **Stolen account:** even with the account measures, the environment for `main` + `next` (item 1 B) and the maintainers team's approval on the release machinery (item 2 B), one stolen account can still ship malicious package code. It needs a merged PR, which emails the other maintainer if both watch the repository (item 2 D). Only the other maintainer's approval of stable releases (item 1 C) stops it, and only for stable versions.
--   **Supply chain:** nothing stops a compromised build dependency from changing the packages. `npm ci --ignore-scripts` and `persist-credentials: false` (item 4), a Dependabot cooldown and a quick review of each action bump (item 6) make it harder and rarer.
--   **Honest mistakes:** the branch guard already in `release.yml`, the environment for `main` + `next` (item 1 B), and the habits of beta first, package validation and tests (item 2 E) cover most of them. The release runbook (item 5 A) and the runbook for a bad version (item 7) cover the recovery.
 
 Several options are untested: see [before relying on them](#before-relying-on-them).
 
@@ -40,7 +34,7 @@ Each option is rated against the threats of its item:
 -   **Detects**: it is noticed afterwards, not prevented.
 -   **None**: no protection against that threat.
 
-Options that protect against none of the threats of their item are left out. The notes under each table give the details.
+Options that protect against none of their item's threats are left out. The notes under each table give the details.
 
 ## For every item: protect the accounts
 
@@ -56,20 +50,15 @@ Options that protect against none of the threats of their item are left out. The
 -   **Passkeys:** unlike one-time codes, they can't be phished.
 -   **Token restrictions:** a forgotten classic token with `repo` scope stops working, and new fine-grained tokens need an owner's approval. **Check** how the approval applies to owners, and which of your tools still use classic tokens.
 -   **Fine-grained tokens:** scope each one to the repositories it needs.
--   **Audit log:** use the organization's page, which works on GitHub Free; its API needs Enterprise Cloud. A bypass merge shows with the filter `action:protected_branch.policy_override`, naming the admin but not the PR or commit: match it with the ruleset's rule suites (B37).
+-   **Audit log:** use the organization's page, which works on GitHub Free; its API needs Enterprise Cloud. A bypass merge shows with the filter `action:protected_branch.policy_override`, naming the admin but not the PR or commit: match it with the ruleset's rule suites.
 
 ## 1. Anyone with write access can get a publish key
 
 **Threats: stolen account, honest mistakes.**
 
-**Why it's a risk.** The NuGet Trusted Publishing policy checks only the owner, the repository and the workflow file name `release.yml`, plus an optional environment, which NuGet validates only if the policy sets one ([Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)). A GitHub policy has no branch field, and nothing about the version. So anyone who can push a branch can:
+**Why it's a risk.** The NuGet Trusted Publishing policy checks only the owner, the repository and the workflow file name `release.yml`, plus an optional environment, which NuGet validates only if the policy sets one ([Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)). A GitHub policy has no branch field, and nothing about the version. So anyone who can push a branch can edit `release.yml` there, for example removing the "Check the packages" step or pushing any `<Prefix>*` ID at any version, and run it with `workflow_dispatch`. The `publish` job then gets a one-hour API key, with no review and no merge, which can push a **stable** version of any package matching the glob: "betas from any branch" really means "a publish key from any branch".
 
--   edit `release.yml` on that branch, for example removing the "Check the packages" step or pushing any `<Prefix>*` ID at any version, and
--   run it with `workflow_dispatch`.
-
-The `publish` job then gets a one-hour API key with no review and no merge. That key isn't limited to beta versions: it can push a **stable** version of any package matching the glob. So "betas from any branch" really means "a publish key from any branch".
-
-A pull request from a fork doesn't open this hole, because fork PRs get no `id-token`. And the `GITHUB_TOKEN` can't start a workflow, since it has no `actions: write`.
+Fork PRs don't open this hole, since they get no `id-token`, and the `GITHUB_TOKEN` can't start a workflow without `actions: write`.
 
 | Option | Stolen account | Honest mistakes | Cost |
 | --- | --- | --- | --- |
@@ -78,27 +67,23 @@ A pull request from a fork doesn't open this hole, because fork PRs get no `id-t
 | C. B, plus the other maintainer's approval for stable versions | Stops it for stable versions, with item 2 B | Limits, if the reviewer reads the dry run | Medium |
 | D. Betas on another feed; nuget.org only from `main` | Limits on nuget.org, but opens a hole | Stops stable versions from branches | High |
 
--   **A.** The branch guard already refuses a stable version from a branch. Removing the guard from the workflow isn't a mistake.
--   **B.** `publish` declares `environment: nuget`, which only `main` and a protected `next` can deploy to, and the policy requires that environment.
-    -   An edit pushed to a feature branch can no longer get a key. One account can still merge a PR into `main` alone and release.
-    -   With the maintainers team's approval ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B), that account can't change the workflow, but can still ship malicious package code.
+-   **A.** The branch guard already refuses a stable version from a branch; removing the guard isn't a mistake.
+-   **B.** `publish` declares `environment: nuget`, which only `main` and a protected `next` can deploy to, and the policy requires that environment. An edit pushed to a feature branch can no longer get a key, but one account can still merge a PR into `main` alone and release. With the maintainers team's approval ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B), that account can't change the workflow, but can still ship malicious package code.
     -   It adds one mistake: if the environment names don't match, the login fails after tagging ([item 5](#5-a-login-failure-leaves-release-tags-without-packages)).
     -   Cost: no secret, a few lines of YAML, one policy edit. Betas come only from `next`, which needs a ruleset.
--   **C.** A first job, before tagging, uses an approval-only environment with a required reviewer and "prevent self-review". `publish` uses `nuget-stable` (`main` only), and betas use `nuget-beta` (`next` only), with one policy each.
-    -   Without item 2 B, an edited workflow merged into `next` gets a beta key, which can push stable versions too. Betas aren't protected.
+-   **C.** A first job, before tagging, uses an approval-only environment with a required reviewer and "prevent self-review". `publish` uses `nuget-stable` (`main` only), and betas `nuget-beta` (`next` only), with one policy each.
+    -   Without item 2 B, an edited workflow merged into `next` gets a beta key, which can push stable versions too: betas aren't protected.
     -   The approval must come before tagging: in `publish`, a rejection or an expired wait leaves tags without packages.
-    -   Cost: every stable release waits for the other maintainer. Betas don't.
--   **D.** Any branch can push any version, stable ones included, to the beta feed. Consumers who map your prefix to both feeds get the highest version. Cost: a second credential (a secret, or a `GITHUB_TOKEN` with `packages: write` that the build can read), two feeds to audit, and a second feed for consumers. It breaks [behavior 12](behaviors/12-consuming-betas.md).
+    -   Cost: every stable release waits for the other maintainer; betas don't.
+-   **D.** Any branch can push any version, stable ones included, to the beta feed, and consumers who map your prefix to both feeds get the highest one. Cost: a second credential (a secret, or a `GITHUB_TOKEN` with `packages: write` that the build can read), two feeds to audit, and a second feed for consumers. It breaks [behavior 12](behaviors/12-consuming-betas.md).
 
-**Recommendation: B, with item 2 B.** Add C only if both maintainers are willing to coordinate every stable release. Don't do D. Both B and C are **untested**: rehearse them on the test gallery. Run an edited `release.yml` from a feature branch, and check that GitHub blocks the environment, or that `NuGet/login` gets refused.
+**Recommendation: B, with item 2 B.** Add C only if both maintainers are willing to coordinate every stable release. Don't do D. B and C are **untested**: rehearse them on the test gallery, running an edited `release.yml` from a feature branch, and check that GitHub blocks the environment, or that `NuGet/login` gets refused.
 
 ## 2. Anyone with write access can release their own change as stable
 
 **Threats: stolen account, honest mistakes.**
 
-**Why it's a risk.** The `main` ruleset requires 0 approvals. An author can open a PR, merge it as soon as `check` passes, and then run `release.yml` on `main`. Nobody else ever sees the code that went into a stable version.
-
-The most dangerous changes are the ones that change _what gets built or how it gets published_: `.github/`, `tools/nx-release/`, `Directory.Build.*`, `nuget.config`, `global.json`, `package.json`. An MSBuild target in [Directory.Build.targets](../Directory.Build.targets) can inject anything into every package.
+**Why it's a risk.** The `main` ruleset requires 0 approvals, so an author can merge a PR as soon as `check` passes, then run `release.yml` on `main`: nobody else sees the code that went into a stable version. The most dangerous changes alter _what gets built or how it gets published_: `.github/`, `tools/nx-release/`, `Directory.Build.*`, `nuget.config`, `global.json`, `package.json`. An MSBuild target in [Directory.Build.targets](../Directory.Build.targets) can inject anything into every package.
 
 | Option | Stolen account | Honest mistakes | Cost |
 | --- | --- | --- | --- |
@@ -110,9 +95,8 @@ The most dangerous changes are the ones that change _what gets built or how it g
 
 -   **A.** An admin bypass still gets through. Every typo fix waits for the other maintainer, and Dependabot PRs pile up.
 -   **B.** The `main` ruleset's `required_reviewers` names a team with both maintainers, the paths of the release machinery and 1 approval. It requests the team by itself: no `CODEOWNERS` file is needed.
-    -   One account can no longer change the workflow or the build alone, but can still merge malicious package code. Only PRs touching those paths wait. An author's own approval doesn't count, so the other maintainer approves.
-    -   Code owner review isn't enough instead: GitHub waives it when the author is the only code owner of the changed files (B37).
-    -   **Untested with two members**: the lab's team has one.
+    -   One account can no longer change the workflow or the build alone, but can still merge malicious package code: only PRs touching those paths wait, and an author's own approval doesn't count. It is untested with two members.
+    -   Code owner review isn't enough instead: GitHub waives it for an author who is the only code owner of the changed files.
     -   An agent that uses a maintainer's `gh` token can give that approval, and GitHub records it as the maintainer's. The control then rests on the agent asking first ([AGENTS.md](../AGENTS.md)).
 -   **C.** The reviewer reads the diff since the last tag: one approval per release, not per PR.
 -   **D.** Each merge to `main` then emails the other maintainer.
@@ -124,13 +108,7 @@ The most dangerous changes are the ones that change _what gets built or how it g
 
 **Threats: stolen account, supply chain.**
 
-**Why it's a risk.** The [feed audit](../.github/workflows/feed-audit.yml) checks that every version on the feed has a release tag, and that stable tags are reachable from `origin/main`. Tag creation is open, so whoever publishes a malicious version can also push the tag `<Project>@v<version>` on any commit of `main`. That can be:
-
--   a stolen account, via [item 1](#1-anyone-with-write-access-can-get-a-publish-key),
--   a compromised action in `publish` that keeps the key ([item 6](#6-a-compromised-action-at-a-newer-commit)),
--   a compromised build dependency in `release`, which holds `contents: write` ([item 4](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases)).
-
-The audit can't tell that the package on the feed wasn't built from that commit. It detects **mistakes, not attackers**. A tag created by hand also changes the next computed version ([behavior 2](behaviors/02-no-version-stored-in-files.md)).
+**Why it's a risk.** The [feed audit](../.github/workflows/feed-audit.yml) checks that every version on the feed has a release tag, and that stable tags are reachable from `origin/main`. Tag creation is open, so whoever publishes a malicious version can also push the tag `<Project>@v<version>` on any commit of `main`: a stolen account, via [item 1](#1-anyone-with-write-access-can-get-a-publish-key), a compromised action in `publish` that keeps the key ([item 6](#6-a-compromised-action-at-a-newer-commit)), or a compromised build dependency in `release`, which holds `contents: write` ([item 4](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases)). The audit can't tell that the package on the feed wasn't built from that commit: it detects **mistakes, not attackers**. A tag created by hand also changes the next computed version ([behavior 2](behaviors/02-no-version-stored-in-files.md)).
 
 | Option | Stolen account | Supply chain | Cost |
 | --- | --- | --- | --- |
@@ -140,14 +118,12 @@ The audit can't tell that the package on the feed wasn't built from that commit.
 | D. A code-signing certificate registered on nuget.org | Stops it, if signing needs more than GitHub | Limits: unsigned packages are refused | High |
 
 -   **A.** Every email must match a release one of you started.
--   **B.** The ruleset restricts tag creation, and the App's key sits in an environment that only `main` can use.
-    -   One account can still merge a workflow change and release, unless item 2 B blocks it.
-    -   The App token must stay in a job that runs no build code ([item 4](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), A). Otherwise the build can steal it.
+-   **B.** The ruleset restricts tag creation, and the App's key sits in an environment that only `main` can use: a repository secret can be read on any branch.
+    -   One account can still merge a workflow change and release, unless item 2 B blocks it. The App token must stay in a job that runs no build code ([item 4](#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), A), or the build can steal it.
     -   Cost: an App to create and maintain, a private key to store and rotate, and the end of the "no secrets" property.
--   **C.** NuGet packages aren't easily byte-for-byte reproducible. A dependency that changes every build the same way stays undetected.
+-   **C.** NuGet packages aren't easily byte-for-byte reproducible, and a dependency that changes every build the same way stays undetected.
 -   **D.** Once a certificate is registered, nuget.org fails the validation of every new version that isn't signed with it, and doesn't publish it ([Package signing certificates](https://learn.microsoft.com/en-us/nuget/nuget-org/package-signing-certificates)).
-    -   It stops a stolen account only if signing needs more than a GitHub account: for example a key in a cloud signing service, reached only through an environment with a required reviewer.
-    -   A key stolen by an action can't publish unsigned packages, but a compromised build still gets its packages signed.
+    -   It stops a stolen account only if signing needs more than a GitHub account, such as a key in a cloud signing service, reached only through an environment with a required reviewer. A key stolen by an action can't publish unsigned packages, but a compromised build still gets its packages signed.
     -   Cost: a certificate every year, a signing service, and every future version must be signed.
 
 **Recommendation: A, and check at go-live that both maintainers get the emails** ([step 14](adopting.md#applying-to-another-repository)). Revisit B or D if the team grows, or if you add more privileged automation. Item 1 B already makes this risk much smaller, because a branch can no longer get a key.
@@ -156,13 +132,7 @@ The audit can't tell that the package on the feed wasn't built from that commit.
 
 **Threat: supply chain.**
 
-**Why it's a risk.** The `release` job runs a lot of third-party code with `contents: write`:
-
--   `npm ci`, including install scripts and the code of nx itself,
--   `dotnet restore` and `dotnet build`, including MSBuild targets from NuGet packages, analyzers and source generators,
--   the tests, including TUnit.
-
-A compromised dependency could:
+**Why it's a risk.** The `release` job runs a lot of third-party code with `contents: write`: `npm ci`, with install scripts and the code of nx itself; `dotnet restore` and `dotnet build`, with MSBuild targets from NuGet packages, analyzers and source generators; and the tests, with TUnit. A compromised dependency could:
 
 -   **change the `.nupkg` files** between pack and upload. `publish` only checks file names, IDs and versions, not the contents.
 -   **create tags and GitHub releases**, or push branches, using the `GITHUB_TOKEN`. `actions/checkout` leaves that token in `.git/config` by default, where any later step can read it.
@@ -172,30 +142,29 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 | Option | Supply chain | Cost |
 | --- | --- | --- |
 | A. Split the job, and tag with `git` and `gh` only | Limits: no stray tags, releases or branches | Medium to high |
-| B. NuGet lock files in locked mode | Limits: a swapped package fails the restore | Medium. Tested, not adopted (B39) |
+| B. NuGet lock files in locked mode | Limits: a swapped package fails the restore | Medium. Tested, not adopted |
 | C. `npm ci --ignore-scripts` | Limits: install scripts don't run | Low, **if nx still works** |
 | D. `persist-credentials: false`, the token only in the tagging step | Limits: build steps can't read the token | Low. Untested |
 | E. Tests in a separate read-only job | Limits: test packages never get write access | Medium |
 | F. A Dependabot cooldown on version updates | Limits: most bad versions are pulled first | Trivial |
 | G. Few build and test dependencies, each bump reviewed | Limits: fewer ways in | Ongoing, small |
-| H. Our own dependency submission, on `main` only, instead of automatic submission | Limits: no write token for the code of any branch | Medium. Not built (B40) |
+| H. Our own dependency submission, on `main` only, instead of automatic submission | Limits: no write token for the code of any branch | Medium. Not built |
 
--   **A.** A `build` job with `contents: read` builds, tests, packs and plans the versions. A `tag` job with `contents: write` uses **only `git` and `gh`, no nx**. This doesn't close package tampering: the package is the build's output, whichever job builds it. `nx release` is itself npm code, so the `tag` job has to rebuild the tagging and changelog without nx.
--   **B.** `RestorePackagesWithLockFile`, and locked mode in CI, which fails with NU1403 when a package's content differs from its lock file entry ([NU1403](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1403)). A compromised version you accepted in a bump still gets in. **Tested, not adopted** (B39):
-    -   **Cost:** Dependabot updates only the lock file of the project that references the package. It misses the projects that get it transitively, recorded as `CentralTransitive`, so their check fails with NU1004 until a maintainer commits the regenerated lock files (about 20 s, B39). Dependabot then stops rebasing that PR. Fork snapshots, which rename the package IDs, and Dependabot's own restore must run unlocked.
-    -   **What it would add:** little for packages that come only from nuget.org. Package signature verification is on by default at restore with .NET 8 SDKs and later on Linux, and blocks a signed package whose content changed (NU3008). But it installs a package with an untrusted signature as unsigned, without warning, which a lock file's hash would catch ([signed-package verification](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification), [package trust boundaries](https://learn.microsoft.com/en-us/nuget/consume-packages/installing-signed-packages)).
-    -   NuGet's lowest-applicable-version rule already resolves the same versions on nuget.org, which doesn't allow deletions ([dependency resolution](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution)).
+-   **A.** A `build` job with `contents: read` builds, tests, packs and plans the versions, and a `tag` job with `contents: write` uses **only `git` and `gh`**, rebuilding the tagging and changelog without nx, which is itself npm code. This doesn't close package tampering: the package is the build's output, whichever job builds it.
+-   **B.** `RestorePackagesWithLockFile`, with locked mode in CI, fails with [NU1403](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1403) when a package's content differs from its lock file entry; a compromised version you accepted in a bump still gets in. **Tested, not adopted:**
+    -   **Cost:** Dependabot doesn't update the lock files of the projects that get a package transitively (`CentralTransitive`), so their check fails with NU1004 until a maintainer commits them, and Dependabot then stops rebasing the PR. Fork snapshots, which rename the package IDs, and Dependabot's own restore must run unlocked.
+    -   **What it would add:** little for packages that come only from nuget.org. [Signature verification](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification), on by default at restore with .NET 8 SDKs and later on Linux, blocks a signed package whose content changed (NU3008), but installs a package with an untrusted signature as unsigned, without warning ([package trust boundaries](https://learn.microsoft.com/en-us/nuget/consume-packages/installing-signed-packages)); a lock file's hash would catch that. And NuGet's [lowest-applicable-version rule](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution) already resolves the same versions on nuget.org, which doesn't allow deletions.
 -   **C.** The code of nx itself still runs. Test that nx works without its install scripts.
 -   **D.** Configure git's credentials only in the "Create release and tags" step. A dependency can still change files that the tagging step runs later, such as `node_modules` or git hooks.
 -   **E.** `release` then builds only the packable projects, so test-only packages, such as TUnit and its source generators, never run with `contents: write`. Cost: a second build, and `release` builds projects instead of the solution.
 -   **F.** See [item 6](#6-a-compromised-action-at-a-newer-commit), A.
--   **H.** Automatic dependency submission (on in the lab since B40) gives Dependabot the versions that central package management hides from static analysis, so that alerts and security updates work. But GitHub's workflow:
-    -   runs on every push to any branch, Dependabot's included, and restores that branch with a `Contents: write` token ("Secret source: Actions"). On a Dependabot branch, `pr.yml` gets `Contents: read`;
-    -   so the branch's own MSBuild files (`Directory.Build.*`, the `.csproj` files) run with a token that can push branches and create a new release tag: the tag ruleset blocks only updates and deletions. The restore doesn't import the restored packages' `build/` files: NuGet evaluates projects for restore with `ExcludeRestorePackageImports=true` (verified in B40);
+-   **G.** Review each dependency bump, and keep tools from fetching new code around that review. `npx nx@latest configure-ai-agents`, which Nx Console offers to run, ignores the pinned Nx version and the cooldown. It writes agent instructions (`.github/skills`, the nx section of `AGENTS.md`) that local agents read before any review. Change agent files only through a reviewed PR ([AGENTS.md](../AGENTS.md)).
+-   **H.** Automatic dependency submission gives Dependabot the versions that central package management hides from static analysis, so that alerts and security updates work. But GitHub's workflow:
+    -   runs on every push to any branch, Dependabot's included, restoring it with a `Contents: write` token, where `pr.yml` gets `Contents: read`. The branch's own MSBuild files (`Directory.Build.*`, the `.csproj` files) then run with a token that can push branches and create a release tag, which the tag ruleset allows. The restored packages' `build/` files don't run, since NuGet's restore sets `ExcludeRestorePackageImports=true`;
     -   isn't bound by the SHA-pinning policy: it runs `actions/setup-dotnet@v6`, a tag;
     -   is GitHub's to change, and its docs list .NET 8 to 10 only, though SDK 11 worked.
 
-    The alternative: a workflow of our own on `push` to `main` only, pinned. A read-only job restores and lists the resolved versions (`dotnet list package --include-transitive --format json`). A second job, with `contents: write`, posts them to the dependency submission API with `gh api`, and runs no repository code, like the `publish` job (B28). Cost: about 60 lines to maintain, and automatic submission turned off.
+    The alternative is a pinned workflow of our own, on `push` to `main` only: a read-only job restores and lists the resolved versions (`dotnet list package --include-transitive --format json`), and a job with `contents: write` that runs no repository code, like `publish`, posts them to the dependency submission API with `gh api`. Cost: about 60 lines to maintain, and automatic submission turned off.
 
 **Recommendation: C, D and F now, G always.** B was tested and not adopted: its recurring manual step outweighs a narrow benefit. E, A and H can wait until outside contributors get write access, or until stray tags actually become a problem. Package tampering by a compromised build dependency remains whatever you pick: choosing and reviewing dependencies carefully is the real defense.
 
@@ -203,11 +172,9 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 
 **Threat: honest mistakes.**
 
-**Why it's a risk.** This is about consistency and availability, not security. A release validates, tags and creates immutable GitHub releases, and uploads the artifact. Only then does `publish` log in and push.
+**Why it's a risk.** This is about consistency and availability, not security. A release validates, tags, creates immutable GitHub releases and uploads the artifact; only then does `publish` log in and push. If the login fails, the tags and releases exist but the packages don't: the policy was deleted, misconfigured or became inactive, the NuGet organization's email isn't confirmed (HTTP 400), the token service is down, or `user:` is wrong. Consumers then see a release they can't install, and the version number is used up for good.
 
-If the login fails, the tags and releases already exist but the packages don't. That can happen if the policy was deleted, misconfigured or became inactive, the NuGet organization's email isn't confirmed (HTTP 400), the token service is down, or `user:` is wrong. Consumers then see a release they can't install, and the version number is used up for good.
-
-**The order is still right:** pushing first would be worse. A package on the feed with no tag is permanent and can't be explained. Tags without packages can be finished later.
+**The order is still right:** a package on the feed with no tag would be permanent and unexplained, while tags without packages can be finished later.
 
 | Option | Honest mistakes | Cost |
 | --- | --- | --- |
@@ -219,11 +186,7 @@ If the login fails, the tags and releases already exist but the packages don't. 
 -   **A.** "Re-run failed jobs" while the artifact still exists, otherwise the `publish-tags` publish-only run ([behavior 9](behaviors/09-failure-handling.md)). Already written and proven.
 -   **B.** It adds one more job holding a key: one more place for a compromised action ([item 6](#6-a-compromised-action-at-a-newer-commit)).
 -   **C.** A dry run doesn't test the login, so make the next real release a beta.
--   **D.** NuGet's [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) documentation gives two ways a policy becomes inactive:
-    -   A policy owned by an organization becomes inactive when its creator is removed from that organization, and active again if they are added back.
-    -   A policy can start "temporarily active" for 7 days, usually for a private repository. If nothing is published in those 7 days, it becomes inactive.
-
-    Check the policy's status on nuget.org after any change to the organization's members, and before the first release.
+-   **D.** NuGet's [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) documentation gives two ways a policy becomes inactive: its creator is removed from the organization that owns it (it is active again if they are added back), or it started "temporarily active" for 7 days, usually for a private repository, and nothing was published in those 7 days. Check the policy's status on nuget.org after any change to the organization's members, and before the first release.
 
 **Recommendation: A, C and D.** For two maintainers, the most likely cause is a configuration change you just made yourselves. B adds a little exposure for a small gain.
 
@@ -231,7 +194,7 @@ If the login fails, the tags and releases already exist but the packages don't. 
 
 **Threat: supply chain.**
 
-**Why it's a risk.** Pinning to a SHA freezes code. But each Dependabot bump moves to a **new** SHA, whose code you never read. That's how the tj-actions/changed-files compromise (March 2025) reached repositories that accepted the update.
+**Why it's a risk.** Pinning to a SHA freezes code, but each Dependabot bump moves to a **new** SHA, whose code you never read. That's how the tj-actions/changed-files compromise (March 2025) reached repositories that accepted the update.
 
 The riskiest actions are the ones next to the key: `NuGet/login` and `actions/download-artifact` in `publish`. Next come the ones holding `contents: write`: checkout, setup-dotnet, setup-node, upload-artifact. Dependabot's own job runs `github/dependabot-action@main`, which you can neither pin nor block, so you have to trust GitHub for it.
 
@@ -242,14 +205,10 @@ The riskiest actions are the ones next to the key: `NuGet/login` and `actions/do
 | C. A short allowed list of actions | Stops a new third-party action without an admin | None |
 | D. Fewer actions in `publish` | Limits: only `NuGet/login` stays next to the key | Low to medium |
 
--   **A.** `cooldown: default-days: 7` on every entry. Most compromises are found and removed within days, before the bump is even proposed. It delays version updates only: `github-actions`, `dotnet-sdk`, `npm` and the test folders' `nuget`. All four ecosystems accept it (B38).
-    -   Set it explicitly: without it, Dependabot proposed a NuGet version three hours after its release, although its docs give a 3-day default (B38).
-    -   **No cooldown delays a security update.** GitHub's docs say it applies to version updates only, and each NuGet security job runs for the vulnerable project's folder, where no entry's settings apply anyway (B40). The packages' runtime dependencies, under the `nuget` entry for `/`, get security updates only. Dependabot proposes the minimum patched version at once (B40: a PR 3 minutes after the vulnerable version reached `main`), so the review of that PR is the only check on the new version.
--   **B.** The maintainers team's approval on `.github/` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B) makes the review happen. Check that:
-    -   the new SHA matches a release tag of the expected repository, and isn't an impostor commit: a fork's commit, which GitHub also serves through the parent repository;
-    -   the release notes and the commit list look normal;
-    -   nothing unexpected changed in `dist/`. Compiled code is hard to read.
--   **C.** Already the case: GitHub's actions and `NuGet/login`. GitHub-managed workflows aren't bound by the policy: automatic dependency submission runs `actions/setup-dotnet@v6` by tag (B40, item 4 H).
+-   **A.** `cooldown: default-days: 7` on every entry delays version updates: most compromises are found and removed within days, before the bump is even proposed. All four ecosystems accept it. Set it explicitly: without it, Dependabot proposed a NuGet version three hours after its release, although its docs give a 3-day default.
+    -   **No cooldown delays a security update**: GitHub's docs say so, and each NuGet security job runs for the vulnerable project's folder, where no entry's settings apply. Dependabot proposes the minimum patched version within minutes, so the review of that PR is the only check on the new version.
+-   **B.** The maintainers team's approval on `.github/` ([item 2](#2-anyone-with-write-access-can-release-their-own-change-as-stable), B) makes the review happen. Check that the new SHA matches a release tag of the expected repository, and isn't an impostor commit (a fork's commit, which GitHub also serves through the parent repository); that the release notes and the commit list look normal; and that nothing unexpected changed in `dist/`, whose compiled code is hard to read.
+-   **C.** Already the case: GitHub's actions and `NuGet/login`. GitHub-managed workflows aren't bound by the policy (item 4 H).
 -   **D.** For example, download the artifact with `gh run download` instead of `actions/download-artifact`.
 
 **Recommendation: A, B and C now.** D is a nice extra.
@@ -258,7 +217,7 @@ The riskiest actions are the ones next to the key: `NuGet/login` and `actions/do
 
 **Threats: stolen account, supply chain, honest mistakes**, whichever one published the version.
 
-**Why it's a risk.** nuget.org never deletes versions. Unlisting only hides a version from search and from floating version ranges. An exact `Version="1.2.4"`, or a lock file, still restores it. Your immutable release and tag stay too. A broken or malicious version therefore keeps reaching anyone who already depends on it.
+**Why it's a risk.** nuget.org never deletes versions: unlisting only hides a version from search and floating version ranges, and an exact `Version="1.2.4"`, or a lock file, still restores it. Your immutable release and tag stay too, so a broken or malicious version keeps reaching anyone who already depends on it.
 
 The steps below add up rather than compete:
 
@@ -270,7 +229,6 @@ The steps below add up rather than compete:
 | 4. **Contact NuGet support** | Stops it for malware: they remove it | None: they don't delete for a bug |
 | 5. **Release the next version** with the fix | Limits: consumers who update get rid of it | Limits, the same way |
 
--   **1.** Search and floating ranges skip an unlisted version, but exact versions and lock files still restore it.
 -   **2.** Give the reason "Critical bugs", and the next version as the alternative. Visual Studio and `dotnet list package --deprecated` show the warning.
 -   **3.** Once the advisory is in the GitHub Advisory Database, NuGetAudit warns at every restore (NU1901–NU1904). It is the strongest warning.
 
@@ -284,5 +242,5 @@ These options are untested, or depend on details to check first:
 -   whether the maintainers team's approval behaves the same with two members: the lab's team has one (item 2, B);
 -   whether nx works with `--ignore-scripts` (item 4, C);
 -   whether `nx release` pushes its tags with credentials set only in its step (item 4, D);
--   whether a NuGet security job applies an entry's settings, cooldown included, when an entry names its folder (item 6, A; B40 couldn't tell);
+-   whether a NuGet security job applies an entry's settings, cooldown included, when an entry names its folder (item 6, A);
 -   how the organization's approval of fine-grained tokens applies to owners.

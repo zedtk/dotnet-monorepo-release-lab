@@ -26,11 +26,14 @@ Each release is checked for API compatibility against its commit type, before an
 ## Choices
 
 -   **Validate before tagging, not only at pack time.** A failure after tagging leaves release tags for versions that cannot be packed. A publish-only run rebuilds the same commit and fails again, and immutable releases keep the tags.
--   **Check a published package with [dotnet-validate](https://github.com/dotnet/dotnet-validate)**, and keep the `.snupkg` next to the `.nupkg`. Otherwise every check reports "Missing Symbols".
+-   **Check a published package with [dotnet-validate](https://www.nuget.org/packages/dotnet-validate)**, and keep the `.snupkg` next to the `.nupkg`. Otherwise every check reports "Missing Symbols".
 
     ```bash
     dotnet validate package local <file>.nupkg
     ```
+
+-   **Pin the exact .NET SDK in `global.json`, with `rollForward: disable`.** With `latestFeature`, the runner took a new SDK the day it shipped, with no commit, and the test project's build failed (`MSB3030` on the `net10.0` apphost; `UseAppHost=false` worked around it). `latestPatch` isn't enough: `setup-dotnet` installs next to the runner's preinstalled SDKs, and a newer preinstalled patch would win.
+-   **Let Dependabot's `dotnet-sdk` entry bump the pinned SDK**, as `chore`, since `global.json` counts for every package. The [PR check](07-pull-request-and-merge-flow.md) builds and tests the bump. Developers need that exact SDK.
 
 ## Proven here
 

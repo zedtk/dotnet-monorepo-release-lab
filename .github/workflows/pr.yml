@@ -7,8 +7,8 @@ on:
     # job reports "skipped", which the required check accepts, so it would hide an earlier failure on the same commit.
     types: [opened, synchronize, reopened, edited]
   # Weekly on main, and on demand: NuGet Audit fails the run when a high or critical advisory published since affects a
-  # dependency, even with no Dependabot PR. The PR-only steps are skipped. GitHub disables a schedule after 60 days
-  # without activity in the repository.
+  # dependency, even with no Dependabot PR, and also for a low or moderate one (an alert Dependabot left open on one
+  # project). The PR-only steps are skipped. GitHub disables a schedule after 60 days without activity in the repository.
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
@@ -75,6 +75,8 @@ jobs:
         env:
           # NuGet Audit's NU1900, NU1903 and NU1904 become errors (Directory.Build.props).
           LAB_NUGET_AUDIT_ERRORS: "true"
+          # On the weekly and manual runs, NU1901 and NU1902 too: an open low or moderate advisory on any project.
+          LAB_NUGET_AUDIT_STRICT: ${{ github.event_name != 'pull_request' }}
         run: |
           dotnet restore DotnetMonorepoReleaseLab.sln
           dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore

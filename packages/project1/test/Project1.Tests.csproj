@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\Project1.csproj" />
+    <PackageReference Include="System.Net.Http.WinHttpHandler" Version="11.0.0" PrivateAssets="All" />
   </ItemGroup>
 
 </Project>

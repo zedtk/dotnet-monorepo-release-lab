@@ -59,6 +59,11 @@
     </ItemGroup>
 
     <!-- Common packable project section (projects with <IsPackable>true</IsPackable>) -->
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
+    </ItemGroup>
+
+    <!-- Common packable project section (projects with <IsPackable>true</IsPackable>) -->
     <ItemGroup Condition="'$(IsPackable)' == 'true'">
         <None Include="README.md" Pack="true" PackagePath="\" />
     </ItemGroup>

@@ -1184,6 +1184,46 @@ Ask before each merge, each settings change and each real run. Repository settin
     -   Whether a security job applies an entry's settings, cooldown included, when an entry names its directory, for example with `directories: ["/", "/packages/*/src"]`. Not tested: the user chose to retitle security PRs instead.
     -   The first scheduled run of `pr.yml`, due on Monday 2026-12-21.
 
+### B41. Versions in each project file, build tools in Directory.Build.props (behavior 8)
+
+Goal: no central package management. Each package's runtime dependencies are written in its own `.csproj` (`<PackageReference Include="X" Version="1.2.3" />`), so a bump changes only the project files that use them, and Nx bumps only those packages and their dependents. Build-only tools stay central, in `Directory.Build.props`. Requested by the user on 2026-12-19.
+
+Ask before each merge, each settings change and each real run. Never publish to nuget.org, never create, read or print a secret value, and change nothing at the zedtk organization level without asking.
+
+1. [ ] **The change**, one `chore:` PR. It touches owned paths: ask, then merge with `--admin`.
+    -   Remove `ManagePackageVersionsCentrally` and every `Directory.Packages.props` (root and test folder), keeping today's versions.
+    -   Write each runtime dependency in the `.csproj` of every package that uses it.
+    -   Keep the build-only dependencies central, in `Directory.Build.props`, with their `Version` there: the Roslynator analyzers with `PrivateAssets="all"`, and TUnit under a condition limiting it to test projects. Their bumps count for every package, and release nothing as `chore:`.
+    -   `nx.json`: `build:release`'s inputs without `Directory.Packages.props`.
+    -   A check script in `tools/`, run as a step of `pr.yml`, failing when the same package has two versions anywhere (`.csproj`, `Directory.Build.props`), or when a `PackageReference` in `Directory.Build.props` (or any root `.props` or `.targets`) has neither `PrivateAssets="all"` nor a condition limiting it to projects that aren't packed.
+    -   **To find out:** whether `pr.yml` packs. If it does, the same step also checks each `.nuspec`'s dependencies against the project's own `PackageReference` and `ProjectReference` items, and fails on anything else. If it doesn't, give the user the cost of adding it before doing it.
+    -   **Prove nothing changes for consumers:** pack every package on `main` and on the branch, and diff the `.nuspec` files. Only the repository commit may differ. The release dry run must plan no release.
+2. [ ] **`dependabot.yml`**, in the same PR or in a `ci:` PR right after (propose which). Without central management the TUnit versions leave the test folder's file for `Directory.Build.props`, so that folder's entry finds nothing. Proposed design, to check against GitHub's docs, quoted, and confirmed or corrected by the user before changing the file:
+    -   one `nuget` entry for `/` with version updates (no `open-pull-requests-limit: 0`), `allow` limited to the build tools (`Roslynator*`, `TUnit*`), a 7-day cooldown and the `chore` prefix;
+    -   the test folder's entry removed;
+    -   runtime dependencies then get no version PRs, and still get security PRs: B40 showed that security jobs run per project folder, where no entry applies.
+3. [ ] **Nx attribution**, with throwaway PRs closed unmerged:
+    -   `nx show projects --affected` for a version change in `Project2.csproj` only. Expected: Project2 and its dependents;
+    -   `fix: bump X in Project2`, a real version change: the dry run plans a patch for Project2 and its dependents only;
+    -   a second version of a package in one project: the check fails;
+    -   a plain `PackageReference` (no `PrivateAssets`) added to `Directory.Build.props`: the check fails.
+4. [ ] **Dependabot, with real PRs:**
+    -   a build tool (Roslynator or TUnit, once out of its cooldown): the PR edits `Directory.Build.props` and releases nothing;
+    -   a runtime package referenced directly by two projects: does one security PR update both `.csproj`, or does each project get its own? B40's method: a version with a known advisory and `PrivateAssets="All"` in both projects, so no `.nuspec` change and no release until reverted. Propose the package and wait for the user's choice;
+    -   no version PR opens for runtime dependencies.
+5. [ ] **The dependency graph.** With versions in the `.csproj` files, does static analysis now show real versions? Compare it with automatic dependency submission, especially for transitive packages and for the tools in `Directory.Build.props`. Show the options (keep automatic submission, or turn it off and drop item 4 H's risk) before changing any setting.
+6. [ ] **Docs:** [CONTRIBUTING.md](CONTRIBUTING.md), [docs/adopting.md](docs/adopting.md) (step 2's files, step 5, footnote 7), behavior 8, [docs/residual-risks.md](docs/residual-risks.md) (item 4 H, if step 5 changes it), and this entry's results and evidence rows.
+
+**Expected:**
+
+-   Every package's `.nuspec` is identical to `main`'s, and the dry run plans no release.
+-   `nx show projects --affected` for `Project2.csproj` gives Project2, Project3 and Project4, not Project1, Project5 or `Project1.Tests`.
+-   A `fix:` bump of a version in one `.csproj` patches that package and its dependents only, where it used to patch all of them.
+-   The check fails on a second version and on an unprotected `PackageReference` in `Directory.Build.props`, and passes on `main`.
+-   Build-tool bumps edit `Directory.Build.props` and release nothing as `chore:`.
+
+**Results:** to fill in.
+
 ## C. Document
 
 -   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B40).

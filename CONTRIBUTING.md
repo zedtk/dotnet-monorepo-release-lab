@@ -32,7 +32,7 @@ List the project names with `npx nx show projects`.
 
 ## Root files
 
-**Commit changes to root files as `chore:`, `ci:` or `docs:`, unless every package should be released.** These files count as a change to every package: `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`, `package-lock.json`.
+**Commit changes to root files as `chore:`, `ci:` or `docs:`, unless every package should be released.** These files count as a change to every package: `Directory.Build.props`, `Directory.Build.targets`, `global.json`, `nuget.config`, `.editorconfig`, `nx.json`, `package-lock.json`.
 
 Files that belong to no package release nothing, whatever the type: this guide, the README, `docs/`, `.github/`, `tools/`, `package.json` and the `.sln`. To see which packages a file counts for: `npx nx show projects --affected --files=<file>`.
 
@@ -53,10 +53,12 @@ Every other PR merges once `check` passes. Dependabot's NuGet security PRs wait 
 -   **GitHub Actions bumps get `fix(deps):`, and still release nothing**, because `.github/` belongs to no package. Merge them with their title unchanged.
 -   **Merge npm bumps as `chore:`.** `package-lock.json` counts for every package, so a `fix:` npm bump would patch them all.
 -   **`nx` and `@nx/dotnet` come in one PR.** Update a new Nx major by hand, after reading its migration notes.
--   **Keep test-only package versions in the test folder's `Directory.Packages.props`**, such as `packages/project1/test/Directory.Packages.props`. Their updates then release nothing.
+-   **Write a runtime dependency's version in the `.csproj` of each package that uses it**: `<PackageReference Include="X" Version="1.2.3" />`. A bump then changes only those project files, so it releases only those packages and their dependents. There is no central package management.
+-   **Use the same version of a package everywhere.** The PR check runs `tools/check-package-versions.js`. It fails when a package has two versions in the `.csproj` files and `Directory.Build.props`. It also fails on a `PackageReference` in a root `.props` or `.targets` file that has neither `PrivateAssets="all"` nor a condition limiting it to test projects.
+-   **Build-only tools go in `Directory.Build.props` with `PrivateAssets="all"`.** A tool that changes the compiled output, such as a source generator or an IL weaver, gets `fix:` bumps, not `chore:`. The test packages (TUnit) are there too, under a condition limiting them to test projects. `Directory.Build.props` counts for every package, so a `chore:` bump of a tool releases nothing, and a `fix:` bump releases all of them.
 -   **The packages' runtime dependencies get only security PRs.** So the versions that the packages require stay low. Bump a runtime dependency, or an analyzer, by hand, in a `chore:` PR.
 -   **Retitle every security PR.** Dependabot titles them `Bump <package> from <old> to <new>`, with no type. Retitle it `chore:` to ship it with the next release, or `fix:` to ship it now.
-    -   A `fix:` that changes `Directory.Packages.props`, a root file, patches every package.
+    -   A `fix:` that changes `Directory.Build.props`, a root file, patches every package.
     -   A `fix:` that changes a single project's `.csproj` patches that package and its dependents.
     -   A scope doesn't narrow either case.
 -   **Before merging a security PR, check its effect on the `.nuspec`.** For a vulnerable transitive package, Dependabot may add a direct `PackageReference` to a published package. That adds a dependency for the package's consumers. Prefer the PR that updates the parent package. Dependabot closes the other PR once the alert is fixed.

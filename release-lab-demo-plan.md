@@ -1211,8 +1211,8 @@ Ask before each merge, each settings change and each real run. Never publish to 
     -   a build tool (Roslynator or TUnit, once out of its cooldown): the PR edits `Directory.Build.props` and releases nothing;
     -   a runtime package referenced directly by two projects: does one security PR update both `.csproj`, or does each project get its own? B40's method: a version with a known advisory and `PrivateAssets="All"` in both projects, so no `.nuspec` change and no release until reverted. Propose the package and wait for the user's choice;
     -   no version PR opens for runtime dependencies.
-5. [ ] **The dependency graph.** With versions in the `.csproj` files, does static analysis now show real versions? Compare it with automatic dependency submission, especially for transitive packages and for the tools in `Directory.Build.props`. Show the options (keep automatic submission, or turn it off and drop item 4 H's risk) before changing any setting.
-6. [ ] **Docs:** [CONTRIBUTING.md](CONTRIBUTING.md), [docs/adopting.md](docs/adopting.md) (step 2's files, step 5, footnote 7), behavior 8, [docs/residual-risks.md](docs/residual-risks.md) (item 4 H, if step 5 changes it), and this entry's results and evidence rows.
+5. [x] **The dependency graph.** With versions in the `.csproj` files, does static analysis now show real versions? Compare it with automatic dependency submission, especially for transitive packages and for the tools in `Directory.Build.props`. Show the options (keep automatic submission, or turn it off and drop item 4 H's risk) before changing any setting.
+6. [x] **Docs:** [CONTRIBUTING.md](CONTRIBUTING.md), [docs/adopting.md](docs/adopting.md) (step 2's files, step 5, footnote 7), behavior 8, [docs/residual-risks.md](docs/residual-risks.md) (item 4 H, if step 5 changes it), and this entry's results and evidence rows.
 
 **Expected:**
 
@@ -1254,14 +1254,28 @@ Ask before each merge, each settings change and each real run. Never publish to 
     -   #131, retitled `chore:`, merged without the bypass (`5896537`, 17:25:11): alert #7 `fixed` at 17:26:03. **20 more minutes: no job or PR for Project5 or Project1.Tests** (alerts #6 and #8 open at 17:45).
     -   #132, the revert (`ff920c3`, 17:54:22): alerts #6 and #8 `fixed` at 17:54:58.
     -   **Answer:** for a package that several projects reference directly, Dependabot opens **one security PR, for one project**. The other projects' alerts stay open, with no job or PR, for as long as we watched (run 2: 60 minutes with the setting on). The expected "one PR per project" did not happen. The PR check can't see an open alert, and a medium alert fails nothing.
+-   **Step 5, the dependency graph, measured with automatic submission off** (the user turned it off at about 19:03; #135 merged 19:03:21 and its push started no "Automatic Dependency Submission" run). Three medium advisories (NU1902 only), all `PrivateAssets="all"`, no `.nuspec` change:
+
+    | Package | Where | Alert | Security job or PR | Strict run on `main` |
+    | --- | --- | --- | --- | --- |
+    | `System.Net.Http.WinHttpHandler` 11.0.0, direct | `Project5.csproj` | yes: alert #8 reopened 19:03:29, 8 s after the merge | none in 23 minutes (to 19:26) | NU1902 |
+    | `System.Formats.Cbor` 9.0.23, transitive through `System.Security.Cryptography.Cose` 9.0.23 (no advisory) | `Project2.csproj` | no | no | NU1902 |
+    | `Microsoft.Build.Tasks.Git` 10.0.110, a tool | `Directory.Build.props` | no | no | NU1902 |
+
+    -   The strict manual run ([50528490029](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50528490029)) failed on all three, including the two the graph never showed.
+    -   **Static analysis** shows the direct runtime dependencies with their versions, and updates within seconds: the revert (#136, 19:34:44) fixed alert #8 at 19:34:50. It shows neither the transitive package nor the tool in `Directory.Build.props`.
+    -   **Not measured:** the same trio with submission on (the user agreed to note the gap). B40 gave alerts for direct and transitive packages with it on. Dependabot opened no job for the reopened alert #8 in 23 minutes, so whether a security PR follows a direct alert found by static analysis alone is not shown here.
+    -   `Microsoft.SourceLink.AzureRepos.Git` 10.0.110 (same advisory) breaks the build on a GitHub repository URL (`SourceRoot.RepositoryUrl … is invalid`), so `Microsoft.Build.Tasks.Git` stood in as the tool.
+    -   #135 merged with the bypass (`2130428`), #136 reverted it (`7629fbc`, bypass). No release ran.
+    -   **Decision** (2026-12-19, the maintainer): **keep automatic submission** (turned back on at 19:39 UTC). Alerts within minutes for direct, transitive and tool packages outweigh item 4 H's risk, which B40 and B41 showed is narrow: restore runs only the branch's own MSBuild files, not package code, and Dependabot's branches change only versions. Revisit with option 3, our own `main`-only workflow, if outside contributors get write access, or if GitHub adds a setting to run submission on `main` only. [docs/residual-risks.md](docs/residual-risks.md), item 4 H, records the rationale.
 -   **Open alerts and the weekly strict audit** (the user's choice, A + B): a medium advisory on one project fails no PR check, so #133 sets `LAB_NUGET_AUDIT_STRICT` on the weekly and manual runs of `pr.yml` (`github.event_name != 'pull_request'`), which makes `NU1901` and `NU1902` errors. **Verified locally** with WinHttpHandler 11.0.0 in Project5: warning NU1902 normally, error NU1902 with the variable `true`, and a warning again with `false`. The manual run on the branch passed ([50521057205](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50521057205)), with nothing vulnerable on `main`.
     -   **`NuGetAuditSuppress`**, from Microsoft's [auditing docs](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages): "You can exclude advisories by adding a new NuGetAuditSuppress MSBuild item for each advisory. Define a NuGetAuditSuppress item with the Include= metadata set to the advisory URL you wish to suppress." "NuGetAuditSuppress should be considered a last resort for managing advisories", and it "would completely suppress the advisories, even for packages that share the advisory that may not be part of your project". **Verified locally:** an item in the project file silenced NU1902 even in strict mode. CONTRIBUTING.md asks for the advisory URL, a dated comment and a reviewed PR (`Directory.Build.props` is owned), and to dismiss the Dependabot alert too: the item changes only NuGet Audit.
 -   No release ran while the tests were on `main`.
 
 ## C. Document
 
--   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B40).
--   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B40 are ticked, and the log has a row for each run.
+-   [x] For each behavior, write its README chapter from the evidence: how it works (the settings involved), then what another repository must set up or decide to reproduce it. Done for behaviors 1 to 12 (B1 to B41).
+-   [x] Tick the A items in this plan as they land, and fill in the evidence log after each run. All A items and B1 to B41 are ticked, and the log has a row for each run.
 -   [x] Record the points marked **to verify** and **to observe**, with what actually happened. Answered next to each point, in each experiment's results; B25's policy requiring an environment comes from the documentation, not from a run. Answered before B8:
     -   A3: git identity
     -   A4: annotated tags on the remote
@@ -1422,3 +1436,4 @@ Run links stop working when their repository is deleted. Their logs and artifact
 | B41 (#127, strict check) | [50496913267](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496913267) (PR check) | none | none | n/a | as designed: fails on Project2 9.0.24 and Project5 9.0.23 |
 | B41 (#127, relaxed check) | [50501752267](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50501752267) (PR check) | none | none | n/a | yes: passes, nothing to release |
 | B41 (security job, WinHttpHandler in three projects) | `nuget in /packages/project2/src for System.Net.Http.WinHttpHandler`, Update #1803039704, 16:44:57 | none | none | unchanged | no: one job, one PR (#131), for one project, in 60 minutes |
+| B41 (strict audit, manual, submission off) | [50528490029](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50528490029) (`workflow_dispatch`, `main`) | none | none | n/a | yes: NU1902 for the direct, transitive and tool packages; the graph showed only the direct one |

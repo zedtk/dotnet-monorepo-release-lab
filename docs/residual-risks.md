@@ -193,6 +193,8 @@ It can't get the NuGet key (no `id-token`), move existing tags (ruleset), push t
 
     The alternative is a pinned workflow of our own, on `push` to `main` only. A read-only job restores and lists the resolved versions (`dotnet list package --include-transitive --format json`). A second job, with `contents: write`, posts them to the dependency submission API with `gh api`. Like `publish`, that job runs no repository code. Cost: about 60 lines to maintain, and automatic submission turned off.
 
+    **Kept, after measuring** (B41, the maintainer's choice). With submission off, static analysis gave an alert only for a direct runtime dependency, within seconds. A vulnerable transitive package and a tool in `Directory.Build.props` got none. With it on, alerts for direct, transitive and tool packages come within minutes. That outweighs this risk, which is narrow: restore runs only the branch's own MSBuild files, not package code, and Dependabot's branches change only versions. Revisit with the pinned workflow if outside contributors get write access, or if GitHub adds a setting to run submission on `main` only. NuGet Audit sees all three kinds in every restore, so the strict Monday run is the safety net if submission is ever turned off.
+
 **Recommendation: C, D and F now, G always.** B was tested and not adopted: its recurring manual step outweighs a narrow benefit. E, A and H can wait until outside contributors get write access, or until stray tags actually become a problem. Package tampering by a compromised build dependency remains whatever you pick: choosing and reviewing dependencies carefully is the real defense.
 
 ## 5. A login failure leaves release tags without packages

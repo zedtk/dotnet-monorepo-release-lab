@@ -1190,7 +1190,7 @@ Goal: no central package management. Each package's runtime dependencies are wri
 
 Ask before each merge, each settings change and each real run. Never publish to nuget.org, never create, read or print a secret value, and change nothing at the zedtk organization level without asking.
 
-1. [ ] **The change**, one `chore:` PR. It touches owned paths: ask, then merge with `--admin`.
+1. [x] **The change**, one `chore:` PR. It touches owned paths: ask, then merge with `--admin`.
     -   Remove `ManagePackageVersionsCentrally` and every `Directory.Packages.props` (root and test folder), keeping today's versions.
     -   Write each runtime dependency in the `.csproj` of every package that uses it.
     -   Keep the build-only dependencies central, in `Directory.Build.props`, with their `Version` there: the Roslynator analyzers with `PrivateAssets="all"`, and TUnit under a condition limiting it to test projects. Their bumps count for every package, and release nothing as `chore:`.
@@ -1198,16 +1198,16 @@ Ask before each merge, each settings change and each real run. Never publish to 
     -   A check script in `tools/`, run as a step of `pr.yml`, failing when the same package has two versions anywhere (`.csproj`, `Directory.Build.props`), or when a `PackageReference` in `Directory.Build.props` (or any root `.props` or `.targets`) has neither `PrivateAssets="all"` nor a condition limiting it to projects that aren't packed.
     -   **To find out:** whether `pr.yml` packs. If it does, the same step also checks each `.nuspec`'s dependencies against the project's own `PackageReference` and `ProjectReference` items, and fails on anything else. If it doesn't, give the user the cost of adding it before doing it.
     -   **Prove nothing changes for consumers:** pack every package on `main` and on the branch, and diff the `.nuspec` files. Only the repository commit may differ. The release dry run must plan no release.
-2. [ ] **`dependabot.yml`**, in the same PR or in a `ci:` PR right after (propose which). Without central management the TUnit versions leave the test folder's file for `Directory.Build.props`, so that folder's entry finds nothing. Proposed design, to check against GitHub's docs, quoted, and confirmed or corrected by the user before changing the file:
+2. [x] **`dependabot.yml`**, in the same PR or in a `ci:` PR right after (propose which). Without central management the TUnit versions leave the test folder's file for `Directory.Build.props`, so that folder's entry finds nothing. Proposed design, to check against GitHub's docs, quoted, and confirmed or corrected by the user before changing the file:
     -   one `nuget` entry for `/` with version updates (no `open-pull-requests-limit: 0`), `allow` limited to the build tools (`Roslynator*`, `TUnit*`), a 7-day cooldown and the `chore` prefix;
     -   the test folder's entry removed;
     -   runtime dependencies then get no version PRs, and still get security PRs: B40 showed that security jobs run per project folder, where no entry applies.
-3. [ ] **Nx attribution**, with throwaway PRs closed unmerged:
+3. [x] **Nx attribution**, with throwaway PRs closed unmerged:
     -   `nx show projects --affected` for a version change in `Project2.csproj` only. Expected: Project2 and its dependents;
     -   `fix: bump X in Project2`, a real version change: the dry run plans a patch for Project2 and its dependents only;
     -   a second version of a package in one project: the check fails;
     -   a plain `PackageReference` (no `PrivateAssets`) added to `Directory.Build.props`: the check fails.
-4. [ ] **Dependabot, with real PRs:**
+4. [x] **Dependabot, with real PRs:**
     -   a build tool (Roslynator or TUnit, once out of its cooldown): the PR edits `Directory.Build.props` and releases nothing;
     -   a runtime package referenced directly by two projects: does one security PR update both `.csproj`, or does each project get its own? B40's method: a version with a known advisory and `PrivateAssets="All"` in both projects, so no `.nuspec` change and no release until reverted. Propose the package and wait for the user's choice;
     -   no version PR opens for runtime dependencies.
@@ -1222,7 +1222,39 @@ Ask before each merge, each settings change and each real run. Never publish to 
 -   The check fails on a second version and on an unprotected `PackageReference` in `Directory.Build.props`, and passes on `main`.
 -   Build-tool bumps edit `Directory.Build.props` and release nothing as `chore:`.
 
-**Results:** to fill in.
+**Results** (2026-12-19, times in UTC):
+
+-   **Step 1** (#118, merged with the bypass as `04ac479` at 11:58:32; check [50484162302](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484162302)): the release dry run planned no change for any of the five packages.
+    -   **`pr.yml` didn't pack.** The user chose to add it: `dotnet pack --no-build` of the solution at version 1.0.0 took about 6 s locally. The step, "Check the package versions and dependencies", runs `tools/check-package-versions.js` and, with `nuspecs <dir>`, reads each `.nupkg`'s `.nuspec` (a small zip reader, no dependency).
+    -   **Consumers see nothing:** packed on `main` (`d94e8c4`) and on the branch, the five `.nuspec` files were identical, apart from the repository commit. Project2 still depends on Project1 and `Microsoft.Extensions.Logging.Abstractions` 11.0.1.
+    -   **`nx.json` needed no edit.** It never listed `Directory.Packages.props`. `@nx/dotnet` adds the root files that exist to the inputs of `build:release` and `pack` by itself, so deleting the file removed it from both (`nx show project Project2 --json`, with and without an explicit `targetDefaults` entry). An explicit entry would only freeze the plugin's list.
+    -   `ManagePackageVersionsCentrally` and both `Directory.Packages.props` files are gone. Roslynator (`PrivateAssets="all"`) and TUnit (`IsTestProject`) have their `Version` in `Directory.Build.props`.
+-   **Step 2** (the user confirmed the design and "same PR"): one `nuget` entry for `/` with `allow` Roslynator\* and TUnit\*, the 7-day cooldown and `chore`, no limit 0, and the test folder's entry removed, in #118. From the options reference:
+    -   `allow`: "Use to define exactly which dependencies to maintain for a package ecosystem", and "Check for all explicitly allowed dependencies. Then filter out any ignored dependencies or versions."
+    -   `dependency-name`: "Allow updates for dependencies with matching names, optionally using * to match zero or more characters."
+    -   `cooldown`: "only available for *version* updates, not *security* updates".
+    -   **Costs:** the build-tool PRs edit `Directory.Build.props`, an owned path, so they wait for the team. The docs don't name `Directory.Build.props` as a NuGet manifest; step 4 shows Dependabot edits it.
+-   **Step 3**, throwaway PRs, closed unmerged at 12:03 with their branches deleted:
+    -   `nx show projects --affected --files=packages/project2/src/Project2.csproj` gives Project2, Project3 and Project4. For `Project1.csproj` it gives Project1, Project1.Tests and Project2 to Project5.
+    -   #119, `fix: bump Microsoft.Extensions.Logging.Abstractions in Project2` (11.0.1 to 11.0.0, [50484609498](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484609498)): patches for Project2 (1.4.6), Project3 (1.1.6) and Project4 (1.1.6); nothing for Project1 or Project5. Before B41, the same commit patched every package (B33).
+    -   #120, one package at 11.0.1 for `net11.0` and 11.0.0 for `net10.0` in Project2 ([50484686716](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484686716)): failed in the new step. #122, a plain `PackageReference` in `Directory.Build.props` ([50484713615](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484713615)): failed, with the message naming the missing `PrivateAssets="all"`.
+    -   Slip: #120's first commit also held #122's change. I amended it and force-pushed before the check ran.
+-   **Step 4a, a build tool.** #118's merge started Dependabot, which opened at 12:00:22 to 12:00:45 #121 (`chore: Bump TUnit, TUnit.Assertions and TUnit.Engine`, 1.91.0 to 1.92.0, branch `multi-…`), and #123 and #124 for two of the packages alone. **All three changed only `Directory.Build.props`**, and their checks planned no release. #121 was approved by API and merged without the bypass (`a73a5a9`, 12:08:53). **Dependabot closed #123 and #124 itself at 12:11:53.** TUnit 1.92.1 to 1.95.x were skipped by the cooldown.
+    -   To stop the duplicates, #125 (`ci:`, merged with the bypass as `f3333d4` at 14:05:16) added groups `roslynator` and `tunit` (`patterns`). Docs: "All updates for dependencies that match a rule are combined in a single pull request" and "Any outdated dependencies that do not match a rule are updated in individual pull requests". Not yet seen in a PR: no tool update was out of its cooldown.
+-   **Step 4c, no version PR for runtime dependencies.** The `/` entry's job (`nuget in /.`, 14:05:22, [50496659016](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496659016)) ran for the groups `roslynator` and `tunit` only. It analysed neither `Microsoft.Extensions.Logging.Abstractions` (pinned back to 11.0.0, latest 11.0.1) nor `System.Formats.Cbor`.
+-   **Step 4b, a package used by several projects, run 1: `System.Formats.Cbor` 9.0.23** (the user's choice was 10.0.14, but every 10.0.x up to 10.0.15 also has GHSA-jhxf-6qff-p2jg, high, which made NU1903 an error in every check) in Project2 and Project5, `PrivateAssets="All"`, with `Logging.Abstractions` pinned to 11.0.0. Neither reached a `.nuspec`.
+    -   #126 merged 14:04:58. Alerts #4 (Project2) and #5 (Project5) 14:05:52. **One** security job, `nuget in /packages/project2/src for System.Formats.Cbor` (14:05:55, [50496714251](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496714251)), no entry applied: `prefix: null`, `ignore-conditions: []`, `dependency-groups: []`. **#127 opened 14:07:49, for Project2 only.**
+    -   **#127's check failed**, as designed: "one version everywhere" (Project2 9.0.24, Project5 9.0.23, [50496913267](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496913267)). The user chose to relax the check (below).
+    -   **Settings timeline:** security updates were on from 14:05 to about 15:30; the user switched them off and on twice, around 15:30 and 15:58 (UI), and the second toggle left them off. I found them off at 16:33 and re-enabled them at 16:44:50. So run 1 had about 85 minutes with security updates on, 30 of them after #127's merge (15:00:36), and **no Project5 job in that time**.
+    -   #128 (`ci:`, bypass, `d4f1f2b`, 14:54:50): the check fails on different versions in one project, in projects joined by `ProjectReference` chains (private references too), or between a `.csproj` and `Directory.Build.props`. Siblings may differ. **A rerun of #127's check failed** ([50501591902](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50501591902)): the merge ref was still the old `main` (as in B39). `update-branch` fixed it ([50501752267](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50501752267), passed, nothing to release).
+    -   #127, retitled `chore:`, merged without the bypass (`256f8a6`, 15:00:36): alert #4 `fixed` at 15:01:15. #129 (revert, 16:01:44, `bee3723`): **alert #5 closed only at 16:13:09**, 4 s after the next merge (#130, 16:13:05), not after #129's snapshot at 16:01:47.
+-   **Step 4b, run 2: `System.Net.Http.WinHttpHandler` 11.0.0** (GHSA-8965-ccpx-x224, medium: NU1902 only, fixed in 11.0.1, no dependencies for `net10.0` and `net11.0`), in Project2, Project5 and Project1.Tests, which don't reach each other. Chosen after finding high advisories on the same versions of `System.Security.Cryptography.Pkcs` and `Microsoft.Extensions.Identity.Core`.
+    -   #130 merged 16:13:05. Alerts #6 (Project1.Tests), #7 (Project2), #8 (Project5) at 16:13:56 and 16:13:57. No job by 16:33: **security updates were off** (see the timeline). Re-enabled at 16:44:50 (`PUT`, 204, then `enabled: true`).
+    -   **One job** started 16:44:57, `nuget in /packages/project2/src for System.Net.Http.WinHttpHandler`, and **#131 opened 16:46:39, for Project2 only**. For 30 minutes (to 17:17) no other job or PR. #131 passed the relaxed check ([50516279747](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50516279747)) with its siblings at 11.0.0.
+    -   #131, retitled `chore:`, merged without the bypass (`5896537`, 17:25:11): alert #7 `fixed` at 17:26:03. **20 more minutes: no job or PR for Project5 or Project1.Tests** (alerts #6 and #8 open at 17:45).
+    -   #132, the revert (`ff920c3`, 17:54:22): alerts #6 and #8 `fixed` at 17:54:58.
+    -   **Answer:** for a package that several projects reference directly, Dependabot opens **one security PR, for one project**. The other projects' alerts stay open, with no job or PR, for as long as we watched (run 2: 60 minutes with the setting on). The expected "one PR per project" did not happen. The PR check can't see an open alert, and a medium alert fails nothing.
+-   No release ran while the tests were on `main`.
 
 ## C. Document
 
@@ -1378,3 +1410,13 @@ Run links stop working when their repository is deleted. Their logs and artifact
 | B40 (NuGet Audit, fixed `main`) | [50104317865](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50104317865) (PR check, #103) | none | none | n/a | yes |
 | B40 (`pr.yml` on demand) | [50105201374](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50105201374) (`workflow_dispatch`, `main`) | none | none | n/a | yes: PR-only steps skipped |
 | B40 (cleanup) | [50105611696](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50105611696) (PR check, #104) | none | none | unchanged | yes: nothing to release |
+| B41 (versions in the `.csproj`) | [50484162302](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484162302) (PR check, #118) | none | none | unchanged: identical `.nuspec` apart from the commit | yes: nothing to release |
+| B41 (`fix: bump … in Project2`) | [50484609498](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484609498) (PR check, #119, closed) | none | none | n/a | yes: patch for Project2, Project3, Project4 only |
+| B41 (two versions in one project) | [50484686716](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484686716) (PR check, #120, closed) | none | none | n/a | yes: the check fails |
+| B41 (plain `PackageReference` in `Directory.Build.props`) | [50484713615](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484713615) (PR check, #122, closed) | none | none | n/a | yes: the check fails |
+| B41 (TUnit PR) | [50484707070](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50484707070) (PR check, #121) | none | none | unchanged | yes: edits `Directory.Build.props`, nothing to release |
+| B41 (version job, `/` entry) | [50496659016](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496659016) (`nuget in /.`) | none | none | n/a | yes: only the `roslynator` and `tunit` groups analysed |
+| B41 (security job, Cbor in two projects) | [50496714251](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496714251) (`nuget in /packages/project2/src`) | none | none | unchanged | no: one job, one PR (#127), for one project |
+| B41 (#127, strict check) | [50496913267](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50496913267) (PR check) | none | none | n/a | as designed: fails on Project2 9.0.24 and Project5 9.0.23 |
+| B41 (#127, relaxed check) | [50501752267](https://github.com/zedtk/dotnet-monorepo-release-lab/actions/runs/50501752267) (PR check) | none | none | n/a | yes: passes, nothing to release |
+| B41 (security job, WinHttpHandler in three projects) | `nuget in /packages/project2/src for System.Net.Http.WinHttpHandler`, Update #1803039704, 16:44:57 | none | none | unchanged | no: one job, one PR (#131), for one project, in 60 minutes |

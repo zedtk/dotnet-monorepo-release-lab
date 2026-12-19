@@ -21,6 +21,14 @@ updates:
     allow:
       - dependency-name: "Roslynator*"
       - dependency-name: "TUnit*"
+    # One PR per tool family. Without groups, Dependabot opened the grouped TUnit PR and one PR for each TUnit package.
+    groups:
+      roslynator:
+        patterns:
+          - "Roslynator*"
+      tunit:
+        patterns:
+          - "TUnit*"
   - package-ecosystem: github-actions
     directory: /
     schedule:

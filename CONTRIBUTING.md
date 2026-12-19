@@ -70,8 +70,19 @@ Every other PR merges once `check` passes. Dependabot's NuGet security PRs wait 
     dotnet pack packages/<project>/src -c Release -o out
     ```
 
--   **The PR check fails on a package with a high or critical advisory** (`NU1903`, `NU1904`). It also fails when it can't download the vulnerability data (`NU1900`). It runs every Monday on `main` too. Update the package, or merge Dependabot's security PR.
--   **Look at the open Dependabot alerts regularly, like the audit log.** A medium or low advisory on one project fails no check, and Dependabot opens one security PR per project.
+-   **The PR check fails on a package with a high or critical advisory** (`NU1903`, `NU1904`). It also fails when it can't download the vulnerability data (`NU1900`). It runs every Monday on `main` too, and there it fails on a low or moderate advisory as well (`NU1901`, `NU1902`). Update the package, or merge Dependabot's security PR.
+-   **Look at the open Dependabot alerts regularly, like the audit log.** For a package that several projects use directly, Dependabot opens one security PR, for one project. The other projects' alerts stay open with no PR. A low or moderate advisory fails no PR check, and only the Monday run reports it. Update the other projects by hand, in a `chore:` PR.
+-   **Accept an advisory with no fixed version with a `NuGetAuditSuppress` item in `Directory.Build.props`.** Microsoft's docs: "You can exclude advisories by adding a new NuGetAuditSuppress MSBuild item for each advisory. Define a NuGetAuditSuppress item with the Include= metadata set to the advisory URL you wish to suppress." They also warn that it "would completely suppress the advisories, even for packages that share the advisory that may not be part of your project", and that "NuGetAuditSuppress should be considered a last resort for managing advisories."
+    -   **Write the advisory URL and a dated comment saying why** next to the item. Say what you analysed, and when to look again.
+    -   **Make it a reviewed PR.** `Directory.Build.props` is an owned path, and it counts for every package: use `chore:`.
+    -   **Dismiss the Dependabot alert too.** The item changes only NuGet Audit, not the alert.
+
+    ```xml
+    <!-- 2026-12-19: GHSA-xxxx-xxxx-xxxx, Package 1.2.3 (moderate), no fixed version yet. We only call the safe API. Look again by 2027-03-01. -->
+    <ItemGroup>
+        <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-xxxx-xxxx-xxxx" />
+    </ItemGroup>
+    ```
 -   **Don't comment `@dependabot recreate` on a PR whose title you edited.** It rebuilds the PR within minutes, and overwrites your title. `@dependabot rebase` may go unanswered. It does nothing on a PR that is already up to date.
 
 ## Adding a package

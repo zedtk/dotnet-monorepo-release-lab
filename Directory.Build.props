@@ -42,11 +42,16 @@
 
     <!-- NuGet Audit: every restore warns about packages with known vulnerabilities, direct and transitive. pr.yml sets
          LAB_NUGET_AUDIT_ERRORS, so a high or critical advisory, or missing vulnerability data, fails the PR check and its
-         weekly run. Elsewhere they stay warnings: a new advisory doesn't block a release, and Dependabot's own restore,
-         which runs with GITHUB_ACTIONS=true, can still fix the package. -->
+         weekly run. On the weekly and manual runs it also sets LAB_NUGET_AUDIT_STRICT, so a low or moderate advisory
+         fails them too: Dependabot opens one security PR for a package that several projects use, and the others'
+         alerts can stay open. Elsewhere they stay warnings: a new advisory doesn't block a release, and Dependabot's own
+         restore, which runs with GITHUB_ACTIONS=true, can still fix the package.
+         An advisory with no fixed version is accepted with a NuGetAuditSuppress item here, in a reviewed PR
+         (CONTRIBUTING.md, "Dependency updates"). -->
     <PropertyGroup>
         <NuGetAuditMode>all</NuGetAuditMode>
         <WarningsAsErrors Condition="'$(LAB_NUGET_AUDIT_ERRORS)' == 'true'">$(WarningsAsErrors);NU1900;NU1903;NU1904</WarningsAsErrors>
+        <WarningsAsErrors Condition="'$(LAB_NUGET_AUDIT_STRICT)' == 'true'">$(WarningsAsErrors);NU1901;NU1902</WarningsAsErrors>
     </PropertyGroup>
 
     <!-- Build-only tools, with their versions here: a bump counts for every package. Runtime dependencies have no place

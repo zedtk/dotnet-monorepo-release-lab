@@ -2,7 +2,7 @@
 
 This page weighs each [residual risk](adopting.md#residual-risks) left by the protections of [behavior 10](behaviors/10-production-protections.md). It recommends options for a **production repository with two maintainers**, publishing to nuget.org.
 
-**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy. It has adopted items 2 B, 4 F and 6 A. It uses the automatic dependency submission of item 4 H. It tested item 4 B, lock files, and didn't adopt it. The [demo plan](../release-lab-demo-plan.md) records each decision.
+**The lab chose differently for item 1.** It publishes betas from any branch, with no environment and a single policy. It has adopted items 2 B, 4 F and 6 A. It uses the automatic dependency submission of item 4 H. It tested item 4 B, lock files, and didn't adopt it. Its organization has every account measure below, except the audit log habit, which is up to its maintainer. The [demo plan](../release-lab-demo-plan.md) records each decision.
 
 ## Summary
 
@@ -45,11 +45,14 @@ Options that protect against none of their item's threats are left out. The note
 | Passkeys or security keys, on GitHub and nuget.org | Limits: they resist phishing | Trivial |
 | Organization setting: restrict classic tokens, approve fine-grained ones | Limits: old broad tokens stop working | Trivial |
 | Fine-grained tokens with a short expiry | Limits: a leaked token expires, and reaches less | Trivial |
+| Tools keep their tokens in the system keyring, not in environment variables | Limits: other processes can't read the token | Trivial |
 | Read the organization's audit log now and then | Detects changes to rulesets and settings, and bypass merges | Small, ongoing |
 
 -   **Passkeys:** unlike one-time codes, they can't be phished.
--   **Token restrictions:** a forgotten classic token with `repo` scope stops working, and new fine-grained tokens need an owner's approval. **Check** how the approval applies to owners, and which of your tools still use classic tokens.
--   **Fine-grained tokens:** scope each one to the repositories it needs.
+-   **Token restrictions:** a forgotten classic token with `repo` scope stops working, and new fine-grained tokens need an owner's approval. Check which of your tools still use classic tokens.
+-   The approval doesn't cover owners. GitHub's docs say: "Fine-grained personal access tokens created by organization owners will not need approval" ([token policy](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/setting-a-personal-access-token-policy-for-your-organization)). So it only covers members who aren't owners. With two maintainers who are both owners, the maximum lifetime and the passkeys matter more.
+-   **Fine-grained tokens:** scope each one to the repositories it needs. An organization setting can require them to expire within a maximum lifetime, such as 90 days. Without it, the default allows 366 days.
+-   **Keyring:** let `gh` keep its own OAuth token in the system keyring (`gh auth login`). A `GITHUB_TOKEN` or `GH_TOKEN` environment variable can be read by any process that runs as you, including build scripts and agents.
 -   **Audit log:** use the organization's page, which works on GitHub Free. Its API needs Enterprise Cloud. A bypass merge shows with the filter `action:protected_branch.policy_override`, naming the admin but not the PR or commit: match it with the ruleset's rule suites.
 
 ## 1. Anyone with write access can get a publish key
@@ -282,5 +285,4 @@ These options are untested, or depend on details to check first:
 -   whether the maintainers team's approval behaves the same with two members: the lab's team has one (item 2, B);
 -   whether nx works with `--ignore-scripts` (item 4, C);
 -   whether `nx release` pushes its tags with credentials set only in its step (item 4, D);
--   whether a NuGet security job applies an entry's settings, cooldown included, when an entry names its folder (item 6, A);
--   how the organization's approval of fine-grained tokens applies to owners.
+-   whether a NuGet security job applies an entry's settings, cooldown included, when an entry names its folder (item 6, A).

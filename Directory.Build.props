@@ -49,10 +49,13 @@
         <WarningsAsErrors Condition="'$(LAB_NUGET_AUDIT_ERRORS)' == 'true'">$(WarningsAsErrors);NU1900;NU1903;NU1904</WarningsAsErrors>
     </PropertyGroup>
 
-    <!-- Code Analyzers for all projects -->
+    <!-- Build-only tools, with their versions here: a bump counts for every package. Runtime dependencies have no place
+         here: their versions go in the .csproj of each package that uses them. tools/check-package-versions.js, run by
+         pr.yml, fails on a PackageReference here with neither PrivateAssets="all" nor a test-project condition.
+         Code Analyzers for all projects -->
     <ItemGroup>
-        <PackageReference Include="Roslynator.Analyzers" PrivateAssets="All" />
-        <PackageReference Include="Roslynator.Formatting.Analyzers" PrivateAssets="All" />
+        <PackageReference Include="Roslynator.Analyzers" Version="5.1.0" PrivateAssets="all" />
+        <PackageReference Include="Roslynator.Formatting.Analyzers" Version="5.1.0" PrivateAssets="all" />
     </ItemGroup>
 
     <!-- Common packable project section (projects with <IsPackable>true</IsPackable>) -->
@@ -62,8 +65,8 @@
 
     <!-- Common test project packages -->
     <ItemGroup Condition="'$(IsTestProject)' == 'true'">
-        <PackageReference Include="TUnit" />
-        <PackageReference Include="TUnit.Assertions" />
-        <PackageReference Include="TUnit.Engine" />
+        <PackageReference Include="TUnit" Version="1.91.0" />
+        <PackageReference Include="TUnit.Assertions" Version="1.91.0" />
+        <PackageReference Include="TUnit.Engine" Version="1.91.0" />
     </ItemGroup>
 </Project>

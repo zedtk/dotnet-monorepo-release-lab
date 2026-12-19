@@ -10,7 +10,7 @@
 -   **Scopes.** A commit counts fully for a project when it has no scope, or a scope equal to the project's Nx name, with the same case. A scope can list several names, separated by commas, and each name counts.
 -   Any other scope makes the commit indirect for every project, so the commit gives at most a patch.
 -   **Dependents.** A commit counts for every project it affects, dependents included ([behavior 4](04-dependency-cascade.md)).
--   **Root files.** Nx counts a commit for every project whose task inputs include one of the files the commit changes. `@nx/dotnet` adds `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config` and `.editorconfig` to its build targets' inputs.
+-   **Root files.** Nx counts a commit for every project whose task inputs include one of the files the commit changes. `@nx/dotnet` adds `Directory.Build.props`, `Directory.Build.targets`, `global.json`, `nuget.config` and `.editorconfig` to its build targets' inputs, for each of them that exists.
 -   `nx.json` adds `Directory.Build.props` again through `sharedGlobals`. `Directory.Build.targets` and `nx.json` itself count for every project too. So a `fix:` in any of these root files releases every package ([the rule](../../CONTRIBUTING.md#root-files)).
 -   **Breaking changes.** Nx reads the type, the scope and the `!` from a commit's first line only. Nx also marks a commit breaking when the commit's body contains the exact text `BREAKING CHANGE:`, anywhere.
 -   **Squash merges with GitHub's default message.** The squash commit's body then lists every branch commit, each with its own body. So:

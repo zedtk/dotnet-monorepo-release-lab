@@ -1,28 +1,16 @@
 version: 2
 # Version updates wait 7 days after a release before proposing it (cooldown), so that most compromised releases are found
-# and pulled first (docs/residual-risks.md, items 4 F and 6 A). The cooldown doesn't apply to security updates, so it
-# doesn't matter for the nuget entry for /, which gets security updates only.
+# and pulled first (docs/residual-risks.md, items 4 F and 6 A). The cooldown doesn't apply to security updates.
 updates:
-  # Runtime dependencies of the packages, and the analyzers: security updates only. open-pull-requests-limit: 0 stops
-  # version updates, so the packages' dependency floors stay low, and rise only for a vulnerability or by hand. Bump the
-  # analyzers by hand. Security updates still open PRs, but each runs for the directory of the vulnerable project's
-  # .csproj, where no entry applies: no prefix, no ignore, no cooldown. Retitle them to chore:, or to a plain fix: when
-  # consumers need the fix now, and check their effect on the .nuspec (see CONTRIBUTING.md, "Dependency updates").
+  # Build-only tools, whose versions are in Directory.Build.props: the analyzers and TUnit. `allow` limits the version
+  # updates to them, so the packages' runtime dependencies, written in each .csproj, get no version PR: the dependency
+  # floors of the packages stay low, and rise only for a vulnerability or by hand. A tool bump counts for every package,
+  # so its title is chore: and it releases nothing. Security updates for the runtime dependencies still open PRs, but
+  # each runs for the directory of the vulnerable project's .csproj, where no entry applies: no prefix, no allow, no
+  # cooldown. Retitle them to chore:, or to a plain fix: when consumers need the fix now, and check their effect on the
+  # .nuspec (see CONTRIBUTING.md, "Dependency updates").
   - package-ecosystem: nuget
     directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: chore
-      include: scope
-    ignore:
-      - dependency-name: "TUnit*"
-  # Test-only dependencies, whose versions are next to the tests: an update releases nothing.
-  - package-ecosystem: nuget
-    directory: /packages/project1/test
     schedule:
       interval: weekly
     cooldown:
@@ -31,6 +19,7 @@ updates:
       prefix: chore
       include: scope
     allow:
+      - dependency-name: "Roslynator*"
       - dependency-name: "TUnit*"
   - package-ecosystem: github-actions
     directory: /

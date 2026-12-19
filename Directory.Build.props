@@ -67,6 +67,6 @@
     <ItemGroup Condition="'$(IsTestProject)' == 'true'">
         <PackageReference Include="TUnit" Version="1.91.0" />
         <PackageReference Include="TUnit.Assertions" Version="1.91.0" />
-        <PackageReference Include="TUnit.Engine" Version="1.91.0" />
+        <PackageReference Include="TUnit.Engine" Version="1.92.0" />
     </ItemGroup>
 </Project>

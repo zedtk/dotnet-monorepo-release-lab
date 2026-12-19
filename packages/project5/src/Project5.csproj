@@ -11,7 +11,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\project1\src\Project1.csproj" />
-    <PackageReference Include="System.Formats.Cbor" Version="9.0.23" PrivateAssets="All" />
   </ItemGroup>
 
 </Project>

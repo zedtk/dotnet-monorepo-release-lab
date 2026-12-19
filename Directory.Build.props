@@ -61,7 +61,6 @@
     <ItemGroup>
         <PackageReference Include="Roslynator.Analyzers" Version="5.1.0" PrivateAssets="all" />
         <PackageReference Include="Roslynator.Formatting.Analyzers" Version="5.1.0" PrivateAssets="all" />
-        <PackageReference Include="Microsoft.Build.Tasks.Git" Version="10.0.110" PrivateAssets="all" />
     </ItemGroup>
 
     <!-- Common packable project section (projects with <IsPackable>true</IsPackable>) -->

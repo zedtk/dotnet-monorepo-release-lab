@@ -8,12 +8,13 @@ Reverts and dependency updates release the right packages with the right bump. T
 
 -   **Reverts.** `git revert` writes `Revert "<original subject>"`, with the body `This reverts commit <sha>.` Nx reads a commit with that body as the type `revert`, which gives no bump.
 -   The reverted commit still counts. If both commits are unreleased, the original commit still bumps.
--   **Shared versions.** `Directory.Packages.props` is an input of every project's `build:release` target. So a `fix:` that changes a version there releases every package, even the packages that don't use the dependency.
+-   **Versions in each project file.** There is no central package management. A runtime dependency's version is in the `.csproj` of each package that uses it. A `fix:` bump there changes only those files, so it releases those packages and their dependents.
 -   A scope doesn't narrow that release. The commit still gives a patch to every project whose inputs it touches.
+-   **Build-only tools** (Roslynator, TUnit) are in `Directory.Build.props`, with `PrivateAssets="all"`. TUnit is under a condition limiting it to test projects. The file counts for every package, so a `chore:` bump releases nothing, and a `fix:` bump releases them all. A tool that changes the compiled output, such as a source generator or an IL weaver, gets `fix:` bumps.
+-   **One version per package.** The PR check fails when a package has two versions, or when a root `.props` or `.targets` file has a `PackageReference` that is neither private nor limited to test projects. It also packs every package, and fails when a `.nuspec` depends on anything but its project's own references.
 -   **Dependabot's `commit-message.prefix` sets the type of its PR titles.** NuGet, the SDK and npm use `chore`, so their PRs release nothing. `include: scope` adds no scope for NuGet.
 -   GitHub Actions uses `fix`, which gives `fix(deps):`. Those PRs release nothing either, since `.github/workflows` belongs to no project. Their titles get the PR check's scope warning.
--   **Test-only versions** (TUnit) are in [the test folder's file](../../packages/project1/test/Directory.Packages.props). That file imports the root file, and counts only for the test project.
--   The test folder has its own entry, with `allow: TUnit*`, and the root entry ignores `TUnit*`. Dependabot refuses two entries of one ecosystem with overlapping directories.
+-   **The `nuget` entry for `/` covers the build tools only.** Its `allow` lists `Roslynator*` and `TUnit*`, and every version it proposes comes from `Directory.Build.props`. There is one NuGet entry: Dependabot refuses two entries of one ecosystem with overlapping directories.
 -   **npm** has one group for `nx` and `@nx/dotnet`, which must stay at one version. The entry ignores their majors: a new Nx major is done by hand. `package-lock.json` counts for every project, like a root file ([CONTRIBUTING](../../CONTRIBUTING.md#root-files)).
 -   **Dependabot closes a PR as "no longer updatable"** in two cases. A merged grouped PR covers it. Or its version is still inside the cooldown when Dependabot rechecks it. Dependabot's commands are in [CONTRIBUTING](../../CONTRIBUTING.md#dependency-updates).
 -   **A 7-day cooldown on every entry**, for version updates only. Dependabot proposes a version only once it is 7 days old. It logs each version it skips, with its publish date.
@@ -26,11 +27,11 @@ Reverts and dependency updates release the right packages with the right bump. T
 
 ## Choices
 
--   **Keep `Directory.Packages.props` an input of every package.** Without it in `nx.json`'s `build:release` inputs, a change to that file would count for no project, not even the one using the package. And Nx's cache could replay a build made with the old version.
--   **An urgent bump for one package only**: a `VersionOverride` on that project's `PackageReference` would keep the change out of the root file. It would then release only that package. This is not tested. Otherwise, a plain `fix:` patches every package ([CONTRIBUTING](../../CONTRIBUTING.md#dependency-updates)).
--   **Runtime dependencies get security updates only.** `open-pull-requests-limit: 0` on the `nuget` entry for `/` stops that entry's version job.
+-   **Root files are inputs without any entry in `nx.json`.** `@nx/dotnet` adds `Directory.Build.props`, `Directory.Build.targets`, `global.json`, `nuget.config` and `.editorconfig` to the inputs of its `build:release` and `pack` targets by itself, for each of them that exists. A change to one of them counts for every project, and Nx's cache can't replay a build made with the old file.
+-   **An urgent bump for one package** is a `fix:` that changes only that project's `.csproj`: it releases that package and its dependents ([CONTRIBUTING](../../CONTRIBUTING.md#dependency-updates)).
+-   **Runtime dependencies get security updates only.** The entry's `allow` lists the build tools, so Dependabot proposes no version update for a runtime dependency.
 -   Version updates would keep the runtime dependencies current. But each one raises the minimum version that consumers must take at the next release. Security updates only keep that minimum low. The trade-off: fixes that aren't security fixes arrive only by hand.
--   The analyzers (Roslynator) share that entry, so they are bumped by hand too. They run in the packages' own build, so their versions stay in the root file.
+-   **Build tools stay central, and get version updates.** They run in the packages' own build, or in the tests, and reach no `.nuspec`. Their PRs edit `Directory.Build.props`, an owned path, so they wait for the team ([CONTRIBUTING](../../CONTRIBUTING.md#reviews)).
 -   **The .NET SDK is pinned exactly.** Dependabot's `dotnet-sdk` entry bumps it as `chore`, since `global.json` counts for every package ([behavior 11](11-package-quality.md#choices)).
 -   **Automatic dependency submission, kept.** It runs on every branch, with a write token. The alternative is a workflow of our own, on `main` only, which is not built ([residual risks](../residual-risks.md#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), item 4 H).
 -   **Not chosen: NuGet lock files in locked mode.** Dependabot doesn't update the lock files of the projects that get a package transitively. So each such bump would need a manual commit ([residual risks](../residual-risks.md#4-the-build-can-tamper-with-its-packages-and-create-tags-and-releases), item 4 B).

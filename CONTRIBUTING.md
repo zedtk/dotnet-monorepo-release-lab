@@ -40,7 +40,7 @@ Files that belong to no package release nothing, whatever the type: this guide, 
 
 **A PR that changes the release machinery waits for an approval from the `release-maintainers` team.** The release machinery is the root files above, except `.editorconfig`, plus `.github/`, `tools/` and `package.json`. Your own approval doesn't count.
 
-Every other PR merges once `check` passes. Dependabot's NuGet security PRs wait for the team too, and so do its GitHub Actions, SDK and npm bumps. Its bumps in the test folders don't wait.
+Every other PR merges once `check` passes. Dependabot's NuGet security PRs wait for the team too, and so do its build-tool bumps (they edit `Directory.Build.props`), GitHub Actions, SDK and npm bumps.
 
 ## Reverts
 
@@ -49,14 +49,14 @@ Every other PR merges once `check` passes. Dependabot's NuGet security PRs wait 
 
 ## Dependency updates
 
--   **Keep the titles of Dependabot's version bumps.** The NuGet test packages, the SDK and npm get `chore: Bump <package> from <old> to <new>`. They release nothing, and the new version ships with the next release.
+-   **Keep the titles of Dependabot's version bumps.** The NuGet build tools (Roslynator, TUnit), the SDK and npm get `chore: Bump <package> from <old> to <new>`. They release nothing, and the new version ships with the next release.
 -   **GitHub Actions bumps get `fix(deps):`, and still release nothing**, because `.github/` belongs to no package. Merge them with their title unchanged.
 -   **Merge npm bumps as `chore:`.** `package-lock.json` counts for every package, so a `fix:` npm bump would patch them all.
 -   **`nx` and `@nx/dotnet` come in one PR.** Update a new Nx major by hand, after reading its migration notes.
 -   **Write a runtime dependency's version in the `.csproj` of each package that uses it**: `<PackageReference Include="X" Version="1.2.3" />`. A bump then changes only those project files, so it releases only those packages and their dependents. There is no central package management.
--   **Use the same version of a package everywhere.** The PR check runs `tools/check-package-versions.js`. It fails when a package has two versions in the `.csproj` files and `Directory.Build.props`. It also fails on a `PackageReference` in a root `.props` or `.targets` file that has neither `PrivateAssets="all"` nor a condition limiting it to test projects.
+-   **Use the same version of a package everywhere.** The PR check runs `tools/check-package-versions.js`. It fails when a package has two versions in the `.csproj` files and `Directory.Build.props`. It also fails on a `PackageReference` in a root `.props` or `.targets` file that has neither `PrivateAssets="all"` nor a condition limiting it to test projects. And it packs every package, and fails when a `.nuspec` depends on anything but its project's own references.
 -   **Build-only tools go in `Directory.Build.props` with `PrivateAssets="all"`.** A tool that changes the compiled output, such as a source generator or an IL weaver, gets `fix:` bumps, not `chore:`. The test packages (TUnit) are there too, under a condition limiting them to test projects. `Directory.Build.props` counts for every package, so a `chore:` bump of a tool releases nothing, and a `fix:` bump releases all of them.
--   **The packages' runtime dependencies get only security PRs.** So the versions that the packages require stay low. Bump a runtime dependency, or an analyzer, by hand, in a `chore:` PR.
+-   **The packages' runtime dependencies get only security PRs.** So the versions that the packages require stay low. Bump a runtime dependency by hand, in a `chore:` PR.
 -   **Retitle every security PR.** Dependabot titles them `Bump <package> from <old> to <new>`, with no type. Retitle it `chore:` to ship it with the next release, or `fix:` to ship it now.
     -   A `fix:` that changes `Directory.Build.props`, a root file, patches every package.
     -   A `fix:` that changes a single project's `.csproj` patches that package and its dependents.

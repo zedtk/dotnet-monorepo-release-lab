@@ -71,13 +71,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Versions live in each .csproj (runtime dependencies) and in Directory.Build.props (build-only tools), one
-      # version per package (CONTRIBUTING.md, "Dependency updates").
-      - name: Check the package versions
-        run: |
-          node tools/check-package-versions.js self-check
-          node tools/check-package-versions.js
-
       - name: Build and test
         env:
           # NuGet Audit's NU1900, NU1903 and NU1904 become errors (Directory.Build.props).
@@ -86,6 +79,15 @@ jobs:
           dotnet restore DotnetMonorepoReleaseLab.sln
           dotnet build DotnetMonorepoReleaseLab.sln -c Release --no-restore
           dotnet test --solution DotnetMonorepoReleaseLab.sln -c Release --no-build
+
+      # Versions live in each .csproj (runtime dependencies) and in Directory.Build.props (build-only tools), one
+      # version per package. The packs, at version 1.0.0 since no tag is read, must depend on nothing but their project's
+      # own references (CONTRIBUTING.md, "Dependency updates").
+      - name: Check the package versions and dependencies
+        run: |
+          node tools/check-package-versions.js self-check
+          dotnet pack DotnetMonorepoReleaseLab.sln -c Release --no-build -o "$RUNNER_TEMP/packs"
+          node tools/check-package-versions.js nuspecs "$RUNNER_TEMP/packs"
 
       - name: Check the version script
         run: node tools/nx-release/versions.js self-check

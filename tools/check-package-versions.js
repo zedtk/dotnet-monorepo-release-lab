@@ -1,6 +1,8 @@
 // Checks where the packages' versions are written: in each .csproj for runtime dependencies, in Directory.Build.props
 // for build-only tools (CONTRIBUTING.md, "Dependency updates"). Fails when:
-//   1. one package has two versions, anywhere in the .csproj, .props and .targets files;
+//   1. one package has different versions in one project, in projects that reference each other (directly or through
+//      other projects), or between a project and a .props or .targets file. Projects that can't reach each other may
+//      differ: a security update comes one project at a time;
 //   2. a PackageReference in a .props or .targets file has neither PrivateAssets="all" nor a condition limiting it to
 //      projects that aren't packed (IsTestProject or IsPackable). Such a reference would reach every package's .nuspec;
 //   3. with a directory of packs, a .nuspec depends on anything that is not a PackageReference (without
@@ -66,18 +68,38 @@ function limitsToUnpacked(condition) {
         && (/\$\(IsTestProject\)'\s*==\s*'true'/i.test(condition) || /\$\(IsPackable\)'\s*(==\s*'false'|!=\s*'true')/i.test(condition));
 }
 
+// The paths of the projects that a project file references with ProjectReference.
+function referencedProjects(path, xml) {
+    return [...elements(parse(xml))]
+        .filter((e) => e.name === 'ProjectReference' && e.attrs.Include)
+        .map((e) => posix.normalize(posix.join(posix.dirname(path), e.attrs.Include.replace(/\\/g, '/'))));
+}
+
+// Whether two projects are the same, or one reaches the other through ProjectReference items.
+function connected(a, b, references) {
+    const reaches = (from, to, seen = new Set()) => {
+        if (from === to) return true;
+        if (seen.has(from)) return false;
+        seen.add(from);
+        return (references.get(from) ?? []).some((next) => reaches(next, to, seen));
+    };
+    return reaches(a, b) || reaches(b, a);
+}
+
 function check(files) {
     const errors = [];
     const versions = new Map();
+    const references = new Map();
     for (const { path, xml } of files) {
         const shared = /\.(props|targets)$/i.test(path);
+        if (/\.csproj$/i.test(path)) references.set(path, referencedProjects(path, xml));
         for (const element of elements(parse(xml))) {
             if (element.name !== 'PackageReference' || !element.attrs.Include) continue;
             const id = element.attrs.Include;
             const version = value(element, 'Version') ?? value(element, 'VersionOverride');
             if (version) {
                 const key = id.toLowerCase();
-                versions.set(key, [...(versions.get(key) ?? []), { id, version, path }]);
+                versions.set(key, [...(versions.get(key) ?? []), { id, version, path, shared }]);
             }
             if (!shared) continue;
             if (!privateAll(element) && !conditions(element).some(limitsToUnpacked)) {
@@ -85,10 +107,16 @@ function check(files) {
             }
         }
     }
+    // A shared file applies to every project, so any other version of its package conflicts. Between project files,
+    // versions may differ only for projects that can't reach each other: NuGet's NU1605 catches the downgrade along
+    // non-private references, and this covers the private ones too.
     for (const entries of versions.values()) {
-        if (new Set(entries.map((e) => e.version)).size > 1) {
-            const where = entries.map((e) => `${e.path} ${e.version}`).join(', ');
-            errors.push({ path: entries[0].path, message: `${entries[0].id} has more than one version: ${where}. Use one version everywhere.` });
+        const conflicts = [];
+        entries.forEach((a, i) => entries.slice(i + 1).forEach((b) => {
+            if (a.version !== b.version && (a.shared || b.shared || connected(a.path, b.path, references))) conflicts.push(`${a.path} ${a.version} and ${b.path} ${b.version}`);
+        }));
+        if (conflicts.length > 0) {
+            errors.push({ path: entries[0].path, message: `${entries[0].id} has different versions where they can't differ: ${conflicts.join(', ')}. Use the same version in a project, in the projects that reference each other, and in Directory.Build.props.` });
         }
     }
     return errors;
@@ -104,12 +132,10 @@ function packageId(path, xml) {
 function allowedDependencies(path, projects) {
     const allowed = new Set();
     for (const e of elements(parse(projects.get(path)))) {
-        if (!e.attrs.Include) continue;
-        if (e.name === 'PackageReference' && !privateAll(e)) allowed.add(e.attrs.Include.toLowerCase());
-        if (e.name === 'ProjectReference') {
-            const target = posix.normalize(posix.join(posix.dirname(path), e.attrs.Include.replace(/\\/g, '/')));
-            if (projects.has(target)) allowed.add(packageId(target, projects.get(target)).toLowerCase());
-        }
+        if (e.name === 'PackageReference' && e.attrs.Include && !privateAll(e)) allowed.add(e.attrs.Include.toLowerCase());
+    }
+    for (const target of referencedProjects(path, projects.get(path))) {
+        if (projects.has(target)) allowed.add(packageId(target, projects.get(target)).toLowerCase());
     }
     return allowed;
 }
@@ -153,8 +179,22 @@ function selfCheck() {
     const a = '<PackageReference Include="A" Version="1.0.0" />';
 
     assert.deepEqual(run(['p1.csproj', project(a)], ['p2.csproj', project(a)]), []);
-    assert.equal(run(['p1.csproj', project(a)], ['p2.csproj', project('<PackageReference Include="a" Version="2.0.0" />')]).length, 1);
     assert.equal(run(['p1.csproj', project(a + '<PackageReference Include="A"><Version>2.0.0</Version></PackageReference>')]).length, 1);
+
+    // Projects that can't reach each other may differ. Reaching is through ProjectReference, transitively, in either direction.
+    const other = '<PackageReference Include="a" Version="2.0.0" />';
+    const ref = (to) => `<ProjectReference Include="..\\${to}\\${to.toUpperCase()}.csproj" />`;
+    assert.deepEqual(run(['a/A.csproj', project(a)], ['b/B.csproj', project(other)]), []);
+    assert.equal(run(['a/A.csproj', project(a)], ['b/B.csproj', project(other + ref('a'))]).length, 1);
+    assert.equal(run(['a/A.csproj', project(a + ref('b'))], ['b/B.csproj', project(other)]).length, 1);
+    assert.equal(run(['a/A.csproj', project(a)], ['b/B.csproj', project(ref('a'))], ['c/C.csproj', project(other + ref('b'))]).length, 1);
+    assert.deepEqual(run(['a/A.csproj', project(a)], ['b/B.csproj', project(ref('a'))], ['c/C.csproj', project(other)]), []);
+    assert.equal(run(['a/A.csproj', project('<PackageReference Include="A" Version="1.0.0" PrivateAssets="all" />')], ['b/B.csproj', project(other + ref('a'))]).length, 1, 'a private reference still counts');
+
+    // A shared file applies to every project.
+    const shared = (v) => props(`<PackageReference Include="A" Version="${v}" PrivateAssets="all" />`);
+    assert.deepEqual(run(['Directory.Build.props', shared('1.0.0')], ['a/A.csproj', project(a)]), []);
+    assert.equal(run(['Directory.Build.props', shared('2.0.0')], ['a/A.csproj', project(a)]).length, 1);
     assert.equal(run(['Directory.Build.props', props(a)]).length, 1);
     assert.equal(run(['Directory.Build.props', props('<PackageReference Include="A" Version="1.0.0" PrivateAssets="analyzers;ALL" />')]).length, 0);
     assert.equal(run(['Directory.Build.props', props('<PackageReference Include="A" Version="1.0.0"><PrivateAssets>all</PrivateAssets></PackageReference>')]).length, 0);

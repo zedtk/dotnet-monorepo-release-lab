@@ -70,8 +70,8 @@
 
     <!-- Common test project packages -->
     <ItemGroup Condition="'$(IsTestProject)' == 'true'">
-        <PackageReference Include="TUnit" Version="1.92.0" />
-        <PackageReference Include="TUnit.Assertions" Version="1.92.0" />
-        <PackageReference Include="TUnit.Engine" Version="1.92.0" />
+        <PackageReference Include="TUnit" Version="1.95.2" />
+        <PackageReference Include="TUnit.Assertions" Version="1.95.2" />
+        <PackageReference Include="TUnit.Engine" Version="1.95.2" />
     </ItemGroup>
 </Project>
